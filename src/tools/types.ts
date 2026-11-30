@@ -20,13 +20,14 @@ export interface ResolvedSchedule {
   unit_price: number;
   price: number;
   registration_fee: number;
-  billable_events: number;
+  /** Session budget: planned session count. Enters no price (API-20261130-001). */
+  events_budget: number;
   billing_period_id?: number;
   /** schedules.in_trial, applied by classes_commit_class as a follow-up PUT. Absent = programme default. */
   trial_enabled?: boolean;
   /**
    * The operator's TOTAL for the whole run, carried from the course when it is
-   * priced in instalments. classes_commit_class divides it by the billable session
+   * priced in instalments. classes_commit_class divides it by the created session
    * count to produce `unit_price`, because that count does not exist until the
    * sessions do. Absent for one-off pricing, where `price` already IS the total.
    */
@@ -117,6 +118,8 @@ export interface CourseDto {
   unit_price?: number | string;
   price?: number | string;
   registration_fee?: number | string;
+  events_budget?: number | string;
+  /** Deprecated alias of `events_budget`, still returned by api-v1 for a transition. */
   billable_events?: number | string;
   /** "none" = the programme offers no trial lessons. */
   trial_type?: string;
@@ -858,7 +861,7 @@ export interface RawEventRecord {
   duration?: number | string;
   status?: string;
   is_custom_replacement_event?: boolean | number;
-  /** Counts towards a class's billable sessions (`billable_events` pricing). */
+  /** The session is charged for. Decides alone whether it enters the class price. */
   billable?: boolean | number;
   substituted?: boolean | number;
   summary_public?: string | null;

@@ -92,8 +92,13 @@ export function captureToolHandles(server: McpServer): Map<string, RegisteredToo
 
 /** Hides (SDK disable()) every registered tool this listing does not show. Only
  *  for tools/list requests — a disabled tool rejects tools/call in the SDK. */
-export function hideUnlisted(handles: Map<string, RegisteredTool>, listing: ToolListing): void {
+export function hideUnlisted(
+  handles: Map<string, RegisteredTool>,
+  listing: ToolListing,
+  // Which rule decides "listed" — /mcp/network passes its own (src/network/listing.ts).
+  listed: (toolName: string, listing: ToolListing) => boolean = isListed,
+): void {
   for (const [name, handle] of handles) {
-    if (!isListed(name, listing)) handle.disable();
+    if (!listed(name, listing)) handle.disable();
   }
 }

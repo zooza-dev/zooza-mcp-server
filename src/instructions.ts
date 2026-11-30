@@ -45,7 +45,7 @@ SHOWING A CLASS'S SESSIONS (its timetable) — DEFAULT to a weekly GRID, never a
 export const REPORTS_INSTRUCTIONS = `REPORTS — composing a custom report a client asks to SEE.
 When an activity-brand operator asks to see / show / build a report, dashboard, chart, or
 visual of their business numbers (occupancy, unpaid, churn, attendance, trials, retention,
-revenue, "how are we doing", per-programme / venue / instructor performance — and make-up /
+revenue, payment methods, "how are we doing", per-programme / class / venue performance — and make-up /
 replacement credit pressure: "unused/expiring make-ups", "credits", "náhrady", "are we
 overloaded on make-ups" → reports_get_data view="replacements". Zooza HAS make-up credits;
 never tell a user credits don't exist):

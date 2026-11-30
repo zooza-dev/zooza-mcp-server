@@ -120,7 +120,7 @@ export const SECTIONS: Record<SectionName, SectionRule> = {
       registration_fee: {},
       money_collection: { full2Only: true, enum: MONEY_COLLECTIONS },
       price_type: { full2Only: true, enum: PRICE_TYPES },
-      billable_events: {},
+      events_budget: {},
       aliquot_settings: { full2Only: true, enum: ALIQUOT_SETTINGS },
       force_full_first_installment: { full2Only: true },
       late_registrations: { full2Only: true, enum: LATE_REGISTRATIONS },

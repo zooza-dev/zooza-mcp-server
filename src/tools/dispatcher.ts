@@ -58,6 +58,20 @@ export const callToolInputSchema = {
     .describe("The tool's arguments, shaped as its get_tool_schema input_schema. Omit when it takes none."),
 };
 
+/**
+ * Which surface the dispatcher serves. Omitted on /mcp (behaviour unchanged). On
+ * /mcp/network the handle map only holds network tools, so a unit tool is already
+ * unreachable; `foreign` just turns its "unknown tool" into a directive answer.
+ */
+export interface DispatchScope {
+  /** Example tool name used in the error texts. */
+  example?: string;
+  /** Tool names that exist on ANOTHER surface and must be refused here. */
+  foreign?: ReadonlySet<string>;
+  /** Appended when a `foreign` name is asked for — tells the model where it lives. */
+  foreignHint?: string;
+}
+
 function text(body: string, isError = false): ToolResult {
   return { ...(isError ? { isError: true } : {}), content: [{ type: "text", text: body }] };
 }
@@ -65,6 +79,7 @@ function text(body: string, isError = false): ToolResult {
 function lookup(
   name: string,
   handles: Map<string, RegisteredTool>,
+  scope: DispatchScope = {},
 ): { handle: RegisteredTool } | { error: ToolResult } {
   if (DISPATCHER.has(name)) {
     // Seen in evals 2026-10-12: call_tool(name: "get_tool_schema") — nesting the
@@ -75,6 +90,11 @@ function lookup(
   }
   const handle = handles.get(name);
   if (handle) return { handle };
+  if (scope.foreign?.has(name)) {
+    return {
+      error: text(`"${name}" is not available on this connector.${scope.foreignHint ? ` ${scope.foreignHint}` : ""}`, true),
+    };
+  }
   const known = [...handles.keys()].filter((n) => !DISPATCHER.has(n)).sort();
   return { error: text(`Unknown Zooza tool "${name}". Tools: ${known.join(", ")}.`, true) };
 }
@@ -82,10 +102,11 @@ function lookup(
 export async function runGetToolSchema(
   rawArgs: unknown,
   handles: Map<string, RegisteredTool>,
+  scope: DispatchScope = {},
 ): Promise<ToolResult> {
   const args = z.object(getToolSchemaInputSchema).safeParse(rawArgs);
-  if (!args.success) return text('Missing "name" — the Zooza tool to describe, e.g. "todos_add".', true);
-  const found = lookup(args.data.name, handles);
+  if (!args.success) return text(`Missing "name" — the Zooza tool to describe, e.g. "${scope.example ?? "todos_add"}".`, true);
+  const found = lookup(args.data.name, handles, scope);
   if ("error" in found) return found.error;
   const obj = normalizeObjectSchema(found.handle.inputSchema);
   return text(
@@ -104,10 +125,11 @@ export async function runCallTool(
   rawArgs: unknown,
   handles: Map<string, RegisteredTool>,
   extra: unknown,
+  scope: DispatchScope = {},
 ): Promise<ToolResult> {
   const args = z.object(callToolInputSchema).safeParse(rawArgs);
-  if (!args.success) return text('Missing "name" — the Zooza tool to run, e.g. "todos_add".', true);
-  const found = lookup(args.data.name, handles);
+  if (!args.success) return text(`Missing "name" — the Zooza tool to run, e.g. "${scope.example ?? "todos_add"}".`, true);
+  const found = lookup(args.data.name, handles, scope);
   if ("error" in found) return found.error;
 
   // Validate exactly as the SDK validates a direct call, so the inner handler sees

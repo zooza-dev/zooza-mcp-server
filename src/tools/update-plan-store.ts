@@ -48,7 +48,7 @@ export interface SessionsAddPlan {
 
 /** Cancellation plan for sessions_cancel (ZMCP-20260921-001). `event_payloads` are
  *  the exact PUT /events rows: each carries `id`, `status: 'unplanned'`,
- *  `billable: false`, the reasons and — on a single-session cancel — the
+ *  the reasons, `billable: false` only when the operator asked for it not to be charged, and — on a single-session cancel — the
  *  replacement fields. The resolved id list lives HERE and never in the apply
  *  call's args, so a token cannot be replayed against a wider scope.
  *  `verify_replacement` tells the apply phase to check `replaced_by` on the

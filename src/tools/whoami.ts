@@ -242,7 +242,7 @@ export async function runWhoami(
 // fields on the /v1/user response. We degrade to null/0 if missing (older
 // api-v1 deployments without the migration).
 
-function extractFeedbackStatus(raw: unknown): {
+export function extractFeedbackStatus(raw: unknown): {
   last_feedback_at: string | null;
   feedback_count: number;
 } {
@@ -263,7 +263,7 @@ function extractFeedbackStatus(raw: unknown): {
   return { last_feedback_at: lastIso, feedback_count: count };
 }
 
-function extractIdentity(raw: unknown): {
+export function extractIdentity(raw: unknown): {
   userValid: boolean | undefined;
   user_id?: number;
   email?: string;

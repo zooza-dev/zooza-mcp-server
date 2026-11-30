@@ -4,6 +4,9 @@ export type ZoozaRequestOptions = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   query?: Record<string, string | number | undefined>;
   body?: unknown;
+  /** Extra request headers (e.g. `X-ZOOZA-SCOPE` for network routes). Never used to
+   *  override the auth headers — those are applied last. */
+  headers?: Record<string, string>;
 };
 
 export class ZoozaApiError extends Error {
@@ -158,6 +161,7 @@ export async function zoozaFetch<T = unknown>(
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
+      ...(options.headers ?? {}),
       ...buildAuthHeaders(auth),
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),

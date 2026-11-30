@@ -13,6 +13,7 @@ import {
   projectSessionRow,
   resolveScope,
   runCancelSessions,
+  buildCancelPayload,
 } from "./cancel-sessions.js";
 import { clearUpdatePlanStore, saveUpdatePlan } from "./update-plan-store.js";
 
@@ -263,6 +264,16 @@ describe("runCancelSessions — refusals before any network call", () => {
     expect(textOf(r)).toContain("public_reason");
   });
 
+  it("refuses not_charged together with a make-up date", async () => {
+    // The make-up takes over the charge, so "free" and "replaced" cannot both hold.
+    const r = await runCancelSessions(
+      { company_id: 1, event_ids: [98211], reason: "Pool closed", not_charged: true, replacement_date: "2026-09-29" },
+      noNetworkAuth,
+    );
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toContain("contradict");
+  });
+
   it("refuses a range wider than the cap before resolving anything", async () => {
     const r = await runCancelSessions(
       {
@@ -330,7 +341,7 @@ describe("runCancelSessions — apply phase token handling", () => {
     const { token } = saveUpdatePlan({
       kind: "sessions_cancel",
       company_id: 1,
-      event_payloads: [{ id: 98211, status: "unplanned", billable: false }],
+      event_payloads: [{ id: 98211, status: "unplanned" }],
       verify_replacement: false,
       summary: {},
     });
@@ -340,6 +351,28 @@ describe("runCancelSessions — apply phase token handling", () => {
     );
     expect(r.isError).toBe(true);
     expect(textOf(r)).not.toContain("999");
+  });
+});
+
+describe("buildCancelPayload — who decides whether a cancelled session is charged", () => {
+  const row = { id: 98211, date: "2026-09-22 16:00:00" };
+
+  it("sends no billable flag by default, so the session stays charged", () => {
+    // Agreed in handoff api-v1-to-zooza-mcp-20261130-001: api-v1 keeps the flag on a
+    // plain cancel and moves it to the replacement itself.
+    const p = buildCancelPayload(row, { reason: "Trainer ill" });
+    expect(p).toEqual({ id: 98211, status: "unplanned", cancellation_reasoning: "Trainer ill" });
+    expect(p).not.toHaveProperty("billable");
+  });
+
+  it("sends no billable flag with a make-up date either", () => {
+    const p = buildCancelPayload(row, { reason: "Trainer ill", replacement_date: "2026-09-29" });
+    expect(p).not.toHaveProperty("billable");
+    expect(p.replacement_date).toBe("2026-09-29 16:00:00");
+  });
+
+  it("sends billable: false only when the operator asked for a free session", () => {
+    expect(buildCancelPayload(row, { reason: "Trainer ill", not_charged: true }).billable).toBe(false);
   });
 });
 
@@ -354,6 +387,11 @@ describe("cancelSessionsDescription — what a fresh Claude must be able to tell
     expect(cancelSessionsDescription).toContain("sessions_mark_attendance");
     expect(cancelSessionsDescription).toContain("sessions_update");
     expect(cancelSessionsDescription).toContain("NOT deleted");
+  });
+
+  it("says a cancelled session stays charged unless asked otherwise", () => {
+    expect(cancelSessionsDescription).toContain("STAYS CHARGED");
+    expect(cancelSessionsDescription).toContain("not_charged");
   });
 
   it("says cancelling issues no make-up credits", () => {

@@ -486,6 +486,7 @@ function toInt(v: unknown): number {
  *  = make-up sessions, "registrations" = bookings); humanised snake_case otherwise. */
 const FIELD_LABELS: Record<string, string> = {
   url: "URL",
+  events_budget: "Session budget (no effect on price)",
   archive: "Archived",
   online_registration: "Online booking",
   public: "Publicly listed",

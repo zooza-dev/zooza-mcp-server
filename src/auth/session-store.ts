@@ -61,12 +61,14 @@ export function buildAuth(
   session: SessionState,
   bearer: string | null,
   baseUrl: string,
+  // Surface's api-v1 application key — /mcp/network passes its own (ZMCP-20261123-001 §10).
+  apiKey: string = config.zooza.apiKey,
 ): ZoozaAuth {
   const placeholder = String(session.companies[0]?.id ?? 0);
   if (bearer === null) {
     return {
       mode: "legacy",
-      apiKey: config.zooza.apiKey,
+      apiKey,
       company: placeholder,
       legacyToken: config.zooza.legacyToken,
       baseUrl,
@@ -74,7 +76,7 @@ export function buildAuth(
   }
   return {
     mode: "jwt",
-    apiKey: config.zooza.apiKey,
+    apiKey,
     company: placeholder,
     bearer,
     baseUrl,

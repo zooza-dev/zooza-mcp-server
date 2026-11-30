@@ -74,7 +74,7 @@ describe("validation aborts (error catalog)", () => {
     const error = expectError(buildSettingsPlan(course(), "price_and_payment", { cash: true }));
     expect(error).toBe(
       "Field 'cash' is not part of section 'price_and_payment'. Allowed fields: price, unit_price, " +
-        "registration_fee, money_collection, price_type, billable_events, aliquot_settings, " +
+        "registration_fee, money_collection, price_type, events_budget, aliquot_settings, " +
         "force_full_first_installment, late_registrations, payments_managed_by_buyer, downpayment, " +
         "downpayment_value, downpayment_cap, downpayment_due_type, downpayment_due_days. " +
         "If you need payment methods (cash/card/transfer), that is not yet supported via MCP.",

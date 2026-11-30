@@ -728,7 +728,7 @@ function buildMoney(
   return {
     // Every figure below is a TOTAL for the whole booking in the company's currency —
     // never a per-session unit price. Zooza stores per-session `unit_price` on the
-    // class and multiplies it by the billable sessions; mixing the two up is the
+    // class and multiplies it by the charged sessions; mixing the two up is the
     // classic way to be off by a factor of ~20.
     amounts_are: "totals for the whole booking, not per-session unit prices",
     payments_mode: payments,

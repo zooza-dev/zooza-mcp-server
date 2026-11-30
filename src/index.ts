@@ -20,18 +20,12 @@ import {
   runCallTool,
   runGetToolSchema,
 } from "./tools/dispatcher.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 import { audit } from "./audit.js";
-import {
-  AuthChallengeError,
-  buildResourceMetadata,
-  resolveAuthContext,
-} from "./auth/middleware.js";
-import { hasScope, type Scope, SCOPE_READ, SCOPE_WRITE } from "./auth/scopes.js";
+import { buildResourceMetadata } from "./auth/middleware.js";
+import { SCOPE_READ, SCOPE_WRITE } from "./auth/scopes.js";
 import type { RequestAuthContext } from "./auth/types.js";
 import { config } from "./config.js";
-import { ZOOZA_ICON_PNG_BASE64 } from "./icon.js";
 import { buildSkillInstructions, loadAllSkills } from "./skills.js";
 import { TERMINOLOGY_INSTRUCTIONS, TERMINOLOGY_INDEX } from "./terminology/index.js";
 import { ROUTING_INSTRUCTIONS } from "./instructions.js";
@@ -294,6 +288,21 @@ import {
   todosMarkTitle,
 } from "./tools/todos-mark.js";
 import { REPORTS_INSTRUCTIONS } from "./instructions.js";
+import {
+  confirmCardToolMeta,
+  registerConfirmCardResource,
+} from "./ui/confirm-card/index.js";
+import { registerTableResource, tableToolMeta } from "./ui/table/index.js";
+import { auditCard, auditTable, scopeGuard, type ToolResult } from "./server/wrappers.js";
+import { serverIcons, ZOOZA_ICON_PNG, ZOOZA_ICON_SVG } from "./server/icons.js";
+import { createMcpRouteHandler } from "./server/mcp-route.js";
+import {
+  createNetworkMcpServer,
+  NETWORK_RESOURCE_METADATA_PATH,
+  networkResourceUrl,
+} from "./network/server.js";
+import { parseNetworkToolsetsParam } from "./network/listing.js";
+import { networkApiKey, networkApiKeyWarning } from "./network/api-key.js";
 
 const SKILLS = loadAllSkills();
 const SKILL_INSTRUCTIONS = buildSkillInstructions(SKILLS);
@@ -306,62 +315,6 @@ const COMBINED_INSTRUCTIONS = [
 ]
   .filter(Boolean)
   .join("\n\n---\n\n");
-
-// Connector icon — Zooza "Z" mark (brand orange on white). PNG is the
-// MUST-support icon format per the MCP spec; the SVG is a secondary entry for
-// hosts that prefer vector.
-const ZOOZA_ICON_PNG = Buffer.from(ZOOZA_ICON_PNG_BASE64, "base64");
-const ZOOZA_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">' +
-  '<rect width="120" height="120" fill="#ffffff"/>' +
-  '<g transform="translate(11,4) scale(0.85)"><path fill="#FA6900" d="M66.2,83.3l23.5-2.9v17.4l-65.9,17.9l40.8-68.4L31.4,43V17l60.1,16.6L66.2,83.3z"/></g>' +
-  "</svg>";
-// Public origin for the same-origin icon URL — the canonical form the Claude
-// Connectors Directory (and faithful hosts) fetch. Derived from the configured
-// resource URL: in prod MCP_RESOURCE_URL=https://mcp.zooza.app/mcp → origin
-// https://mcp.zooza.app, so the icon is https://mcp.zooza.app/icon.png. Returns
-// "" only if the URL can't be parsed (then we advertise only the data URI).
-function iconOrigin(): string {
-  try {
-    return new URL(config.auth.resourceUrl).origin;
-  } catch {
-    return "";
-  }
-}
-// Self-contained PNG data URI — a universal fallback advertised alongside the
-// hosted URL so the logo still resolves when the origin isn't fetchable (local
-// dev, sandboxed hosts). The /icon.png + /icon.svg HTTP routes back the URL form.
-const ZOOZA_ICON_PNG_DATA_URI = `data:image/png;base64,${ZOOZA_ICON_PNG_BASE64}`;
-
-type ToolResult = {
-  isError?: boolean;
-  content: Array<{ type: "text"; text: string }>;
-  // Carried through the wrapper chain so a future wrapper that reconstructs the
-  // result can't silently drop the App-card / chaining sidecar (sessions_find_events,
-  // sessions_get_attendance). Wrappers must preserve it.
-  structuredContent?: Record<string, unknown>;
-};
-
-function scopeGuard<Args>(
-  required: Scope,
-  ctx: RequestAuthContext,
-  handler: (args: Args) => Promise<ToolResult>,
-): (args: Args) => Promise<ToolResult> {
-  return async (args) => {
-    if (!hasScope(ctx.claims, required)) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `insufficient_scope: this tool requires the "${required}" scope. Ask the user to re-authenticate with the appropriate scope.`,
-          },
-        ],
-      };
-    }
-    return handler(args);
-  };
-}
 
 /**
  * Fills in `company_id` from the session when the caller omits it (single-
@@ -436,16 +389,15 @@ function createMcpServer(
       // the MUST-support format), then the self-contained data URI as fallback.
       // SVG is intentionally omitted — it's SHOULD-only and several hosts reject
       // it; the /icon.svg route stays for hosts that ask for it by URL.
-      icons: [
-        ...(iconOrigin()
-          ? [{ src: iconOrigin() + "/icon.png", mimeType: "image/png", sizes: ["256x256"] }]
-          : []),
-        { src: ZOOZA_ICON_PNG_DATA_URI, mimeType: "image/png", sizes: ["256x256"] },
-      ],
+      icons: serverIcons(),
     },
     COMBINED_INSTRUCTIONS ? { instructions: COMBINED_INSTRUCTIONS } : undefined,
   );
   const toolHandles = captureToolHandles(server);
+
+  // MCP Apps confirmation card for dual-phase previews — flag-gated, no-op when off.
+  registerConfirmCardResource(server);
+  registerTableResource(server);
 
   // MCP Resource — full structured glossary (market-first: no other major MCP server exposes this)
   server.registerResource(
@@ -586,12 +538,13 @@ function createMcpServer(
   server.registerTool(
     "classes_find_classes",
     {
+      ...tableToolMeta("classes_find_classes"),
       title: findClassesTitle,
       description: findClassesDescription,
       inputSchema: findClassesInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
     },
-    audit(
+    auditTable(
       "classes_find_classes",
       ctx,
       scopeGuard(
@@ -605,12 +558,13 @@ function createMcpServer(
   server.registerTool(
     "bookings_find",
     {
+      ...tableToolMeta("bookings_find"),
       title: bookingsFindTitle,
       description: bookingsFindDescription,
       inputSchema: bookingsFindInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
     },
-    audit(
+    auditTable(
       "bookings_find",
       ctx,
       scopeGuard(
@@ -628,12 +582,13 @@ function createMcpServer(
   server.registerTool(
     "payments_find_orders",
     {
+      ...tableToolMeta("payments_find_orders"),
       title: findOrdersTitle,
       description: findOrdersDescription,
       inputSchema: findOrdersInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
     },
-    audit(
+    auditTable(
       "payments_find_orders",
       ctx,
       scopeGuard(
@@ -741,6 +696,7 @@ function createMcpServer(
   server.registerTool(
     "payments_send_invoice",
     {
+      ...confirmCardToolMeta("payments_send_invoice"),
       title: paymentsSendInvoiceTitle,
       description: paymentsSendInvoiceDescription,
       inputSchema: paymentsSendInvoiceInputSchema,
@@ -751,7 +707,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "payments_send_invoice",
       ctx,
       scopeGuard(
@@ -767,6 +723,7 @@ function createMcpServer(
   server.registerTool(
     "classes_add_share_link",
     {
+      ...confirmCardToolMeta("classes_add_share_link"),
       title: classesAddShareLinkTitle,
       description: classesAddShareLinkDescription,
       inputSchema: classesAddShareLinkInputSchema,
@@ -777,7 +734,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "classes_add_share_link",
       ctx,
       scopeGuard(
@@ -858,12 +815,13 @@ function createMcpServer(
   server.registerTool(
     "sessions_find_events",
     {
+      ...tableToolMeta("sessions_find_events"),
       title: findEventsTitle,
       description: findEventsDescription,
       inputSchema: findEventsInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
     },
-    audit(
+    auditTable(
       "sessions_find_events",
       ctx,
       scopeGuard(
@@ -1005,6 +963,7 @@ function createMcpServer(
   server.registerTool(
     "classes_update_course_settings",
     {
+      ...confirmCardToolMeta("classes_update_course_settings"),
       title: updateCourseSettingsTitle,
       description: updateCourseSettingsDescription,
       inputSchema: updateCourseSettingsInputSchema,
@@ -1015,7 +974,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "classes_update_course_settings",
       ctx,
       scopeGuard(
@@ -1034,6 +993,7 @@ function createMcpServer(
   server.registerTool(
     "classes_update",
     {
+      ...confirmCardToolMeta("classes_update"),
       title: classesUpdateTitle,
       description: classesUpdateDescription,
       inputSchema: classesUpdateInputSchema,
@@ -1044,7 +1004,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "classes_update",
       ctx,
       scopeGuard(
@@ -1058,6 +1018,7 @@ function createMcpServer(
   server.registerTool(
     "sessions_update",
     {
+      ...confirmCardToolMeta("sessions_update"),
       title: sessionsUpdateTitle,
       description: sessionsUpdateDescription,
       inputSchema: sessionsUpdateInputSchema,
@@ -1068,7 +1029,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "sessions_update",
       ctx,
       scopeGuard(
@@ -1082,6 +1043,7 @@ function createMcpServer(
   server.registerTool(
     "sessions_cancel",
     {
+      ...confirmCardToolMeta("sessions_cancel"),
       title: cancelSessionsTitle,
       description: cancelSessionsDescription,
       inputSchema: cancelSessionsInputSchema,
@@ -1092,7 +1054,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "sessions_cancel",
       ctx,
       scopeGuard(
@@ -1106,6 +1068,7 @@ function createMcpServer(
   server.registerTool(
     "trainers_add_helpers",
     {
+      ...confirmCardToolMeta("trainers_add_helpers"),
       title: addHelpersTitle,
       description: addHelpersDescription,
       inputSchema: addHelpersInputSchema,
@@ -1116,7 +1079,7 @@ function createMcpServer(
         idempotentHint: true,
       },
     },
-    audit(
+    auditCard(
       "trainers_add_helpers",
       ctx,
       scopeGuard(
@@ -1130,6 +1093,7 @@ function createMcpServer(
   server.registerTool(
     "bookings_copy_booking",
     {
+      ...confirmCardToolMeta("bookings_copy_booking"),
       title: copyBookingTitle,
       description: copyBookingDescription,
       inputSchema: copyBookingInputSchema,
@@ -1140,7 +1104,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "bookings_copy_booking",
       ctx,
       scopeGuard(
@@ -1242,6 +1206,7 @@ function createMcpServer(
   server.registerTool(
     "payments_add_plan",
     {
+      ...confirmCardToolMeta("payments_add_plan"),
       title: addPaymentPlanTitle,
       description: addPaymentPlanDescription,
       inputSchema: addPaymentPlanInputSchema,
@@ -1252,7 +1217,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "payments_add_plan",
       ctx,
       scopeGuard(
@@ -1269,6 +1234,7 @@ function createMcpServer(
   server.registerTool(
     "setup_update_course_templates",
     {
+      ...confirmCardToolMeta("setup_update_course_templates"),
       title: updateCourseTemplatesTitle,
       description: updateCourseTemplatesDescription,
       inputSchema: updateCourseTemplatesInputSchema,
@@ -1279,7 +1245,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "setup_update_course_templates",
       ctx,
       scopeGuard(
@@ -1340,6 +1306,7 @@ function createMcpServer(
   server.registerTool(
     "comms_send_message",
     {
+      ...confirmCardToolMeta("comms_send_message"),
       title: sendMessageTitle,
       description: sendMessageDescription,
       inputSchema: sendMessageInputSchema,
@@ -1350,7 +1317,7 @@ function createMcpServer(
         idempotentHint: false,
       },
     },
-    audit(
+    auditCard(
       "comms_send_message",
       ctx,
       scopeGuard(
@@ -1522,6 +1489,7 @@ function createMcpServer(
   server.registerTool(
     "call_tool",
     {
+      ...confirmCardToolMeta("call_tool"),
       title: callToolTitle,
       description: buildCallToolDescription(dispatchOnlyToolNames(listing), toolHandles),
       inputSchema: callToolInputSchema,
@@ -1533,16 +1501,6 @@ function createMcpServer(
   if (hide) hideUnlisted(toolHandles, listing);
 
   return server;
-}
-
-function sendChallenge(res: express.Response, err: AuthChallengeError): void {
-  if (res.headersSent) return;
-  res.set("WWW-Authenticate", err.wwwAuthenticate);
-  res.status(err.status).json({
-    jsonrpc: "2.0",
-    error: { code: err.status === 401 ? -32001 : -32003, message: err.message },
-    id: null,
-  });
 }
 
 async function main(): Promise<void> {
@@ -1606,6 +1564,11 @@ async function main(): Promise<void> {
     res.json(buildResourceMetadata());
   });
 
+  // Path-specific metadata for the second resource, /mcp/network (RFC 9728 §3.1).
+  app.get(NETWORK_RESOURCE_METADATA_PATH, (_req, res) => {
+    res.json(buildResourceMetadata(networkResourceUrl()));
+  });
+
   // OpenAI Apps domain-verification challenge. One-time static check-in — the
   // token is issued per-domain by the OpenAI Apps console and proves we control
   // mcp.zooza.app. Not secret and not an env var: it only echoes a value OpenAI
@@ -1640,106 +1603,28 @@ async function main(): Promise<void> {
     },
   );
 
-  // Guest context for unauthenticated discovery requests (initialize, tools/list).
-  // Tool handlers are never invoked during discovery — the MCP SDK only reads
-  // the registered tool metadata. hasScope(null, ...) returns true (legacy bypass)
-  // so scopeGuard doesn't block, but no actual Zooza API calls are made.
-  const GUEST_CTX: RequestAuthContext = {
-    mode: "legacy",
-    auth: { mode: "legacy", apiKey: "", company: "", legacyToken: "", baseUrl: "" },
-    session: { sub: "guest", companies: [] },
-    claims: null,
-  };
+  app.all(
+    "/mcp",
+    createMcpRouteHandler({
+      createServer: createMcpServer,
+      parseListing: (req) => parseToolsetsParam(req.query.toolsets),
+    }),
+  );
 
-  // Methods that are safe to serve without a JWT — they only return server
-  // metadata and the tool catalogue, never any Zooza account data.
-  const DISCOVERY_METHODS = new Set(["initialize", "tools/list"]);
-
-  app.all("/mcp", async (req, res) => {
-    const isDiscovery = DISCOVERY_METHODS.has(req.body?.method);
-
-    let ctx: RequestAuthContext;
-    if (isDiscovery) {
-      ctx = GUEST_CTX;
-    } else {
-      try {
-        ctx = await resolveAuthContext(req);
-      } catch (error) {
-        if (error instanceof AuthChallengeError) {
-          sendChallenge(res, error);
-          return;
-        }
-        console.error("MCP auth resolution failed:", error);
-        if (!res.headersSent) {
-          res.status(500).json({
-            jsonrpc: "2.0",
-            error: { code: -32603, message: "Auth resolution failed" },
-            id: null,
-          });
-        }
-        return;
-      }
-    }
-
-    try {
-      // Interop shim for JSON-only MCP clients (e.g. Grok/xAI). The Streamable
-      // HTTP transport hard-requires the Accept header to list BOTH
-      // application/json and text/event-stream, else it 406s every JSON-RPC
-      // call — including tools/list — so the client "connects" but sees no
-      // tools. Clients that don't speak SSE send `Accept: application/json`
-      // only. For those we (a) pad the Accept header so the transport's gate
-      // passes, and (b) force a buffered JSON response (enableJsonResponse) so
-      // they get a body they can actually parse instead of an SSE stream.
-      // SSE-capable clients (Claude) are untouched and keep streaming.
-      //
-      // The SDK converts the Node request to a Web Request via Hono's
-      // getRequestListener, which rebuilds headers from `req.rawHeaders` (the
-      // raw [k,v,k,v,…] array) and IGNORES the parsed `req.headers` object — so
-      // the shim must patch rawHeaders. new Headers([...pairs]) folds duplicate
-      // keys with ", ", so appending an Accept pair yields the combined value.
-      const clientAcceptsSSE = (req.headers.accept ?? "").includes("text/event-stream");
-      if (!clientAcceptsSSE) {
-        req.headers.accept = "application/json, text/event-stream";
-        const raw = req.rawHeaders;
-        let patched = false;
-        for (let i = 0; i < raw.length; i += 2) {
-          if (raw[i].toLowerCase() === "accept") {
-            raw[i + 1] = "application/json, text/event-stream";
-            patched = true;
-            break;
-          }
-        }
-        if (!patched) {
-          raw.push("Accept", "application/json, text/event-stream");
-        }
-      }
-
-      const server = createMcpServer(
-        ctx,
-        parseToolsetsParam(req.query.toolsets),
-        req.body?.method === "tools/list",
-      );
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: undefined,
-        enableJsonResponse: !clientAcceptsSSE,
-      });
-      res.on("close", () => {
-        transport.close().catch(() => {});
-        server.close().catch(() => {});
-      });
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
-    } catch (error) {
-      console.error("MCP request failed:", error);
-      if (!res.headersSent) {
-        res.status(500).json({
-          jsonrpc: "2.0",
-          error: { code: -32603, message: "Internal server error" },
-          id: null,
-        });
-      }
-    }
-  });
+  // Zooza Network — HQ surface, a separate connector (spec ZMCP-20261123-001).
+  app.all(
+    "/mcp/network",
+    createMcpRouteHandler({
+      createServer: createNetworkMcpServer,
+      parseListing: (req) => parseNetworkToolsetsParam(req.query.toolsets),
+      resourceMetadataPath: NETWORK_RESOURCE_METADATA_PATH,
+      apiKey: networkApiKey,
+      audience: networkResourceUrl,
+      // HQ-only surface, never listed anonymously: require the JWT from `initialize`
+      // on, so adding the connector prompts OAuth straight away.
+      anonymousDiscovery: false,
+    }),
+  );
 
   app.listen(config.port, () => {
     const authMode = config.auth.allowHardcoded ? "dev-fallback enabled" : "JWT required";
@@ -1748,6 +1633,8 @@ async function main(): Promise<void> {
     console.log(
       `zooza-mcp listening on :${config.port} (Zooza API regions: ${regionInfo}; auth: ${authMode})`,
     );
+    const networkKeyWarning = networkApiKeyWarning();
+    if (networkKeyWarning) console.warn(networkKeyWarning);
     if (regions.length === 0) {
       console.warn(
         "[config] No ZOOZA_API_BASE_<REGION> env vars set — every request will be rejected for lack of a regional api-v1 base URL.",

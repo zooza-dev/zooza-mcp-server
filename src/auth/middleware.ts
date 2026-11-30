@@ -21,11 +21,18 @@ export class AuthChallengeError extends Error {
   }
 }
 
-const RESOURCE_METADATA_URL = () =>
-  new URL("/.well-known/oauth-protected-resource", config.auth.resourceUrl).toString();
+/** Root protected-resource metadata path — the one /mcp has always advertised. */
+export const DEFAULT_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 
-function unauthorizedChallenge(error: "invalid_token" | "missing_token", description: string): AuthChallengeError {
-  const parts = [`Bearer resource_metadata="${RESOURCE_METADATA_URL()}"`];
+const RESOURCE_METADATA_URL = (path: string = DEFAULT_RESOURCE_METADATA_PATH) =>
+  new URL(path, config.auth.resourceUrl).toString();
+
+function unauthorizedChallenge(
+  error: "invalid_token" | "missing_token",
+  description: string,
+  metadataPath?: string,
+): AuthChallengeError {
+  const parts = [`Bearer resource_metadata="${RESOURCE_METADATA_URL(metadataPath)}"`];
   if (error === "invalid_token") {
     parts.push(`error="invalid_token"`, `error_description="${description.replace(/"/g, "'")}"`);
   }
@@ -37,7 +44,19 @@ function unauthorizedChallenge(error: "invalid_token" | "missing_token", descrip
  * fully populated context or throws AuthChallengeError (which the caller
  * translates to a 401/403 with the appropriate WWW-Authenticate header).
  */
-export async function resolveAuthContext(req: Request): Promise<RequestAuthContext> {
+export async function resolveAuthContext(
+  req: Request,
+  // Which protected-resource metadata document the 401 challenge points at. /mcp keeps
+  // the root document; /mcp/network passes its path-specific one (RFC 9728 §3.1).
+  // `apiKey`: the api-v1 application key this surface sends (bootstrap /v1/user AND every
+  // tool call). /mcp omits it (config.zooza.apiKey); /mcp/network passes its own
+  // (src/network/api-key.ts, spec ZMCP-20261123-001 §10).
+  // `audience`: the `aud` this route accepts when MCP_REQUIRE_AUD is on — its own resource
+  // URL. /mcp omits it (config.auth.resourceUrl); /mcp/network passes its resource URL.
+  opts: { resourceMetadataPath?: string; apiKey?: string; audience?: string } = {},
+): Promise<RequestAuthContext> {
+  const metadataPath = opts.resourceMetadataPath;
+  const apiKey = opts.apiKey ?? config.zooza.apiKey;
   const bearer = extractBearer(req.header("authorization"));
 
   // The api-v1 region is resolved from the JWT `region` claim only — there is no
@@ -48,20 +67,22 @@ export async function resolveAuthContext(req: Request): Promise<RequestAuthConte
     throw unauthorizedChallenge(
       "missing_token",
       "Authorization header with a JWT (carrying a `region` claim) is required.",
+      metadataPath,
     );
   }
 
   // Bearer present — always validate (no silent fallback on JWT failure).
   let claims;
   try {
-    claims = await validateJwt(bearer);
+    claims = await validateJwt(bearer, { audience: opts.audience });
   } catch (err) {
     if (err instanceof JwtValidationError) {
-      throw unauthorizedChallenge("invalid_token", err.message);
+      throw unauthorizedChallenge("invalid_token", err.message, metadataPath);
     }
     throw unauthorizedChallenge(
       "invalid_token",
       err instanceof Error ? err.message : String(err),
+      metadataPath,
     );
   }
 
@@ -75,6 +96,7 @@ export async function resolveAuthContext(req: Request): Promise<RequestAuthConte
       claims.region
         ? `No api-v1 base URL configured for region "${claims.region}".`
         : "JWT missing `region` claim.",
+      metadataPath,
     );
   }
 
@@ -86,7 +108,7 @@ export async function resolveAuthContext(req: Request): Promise<RequestAuthConte
       // — api-v1's /v1/user shouldn't need a company to resolve the JWT's sub.
       const bootstrapAuth: ZoozaAuth = {
         mode: "jwt",
-        apiKey: config.zooza.apiKey,
+        apiKey,
         company: "0",
         bearer,
         baseUrl,
@@ -95,16 +117,19 @@ export async function resolveAuthContext(req: Request): Promise<RequestAuthConte
     });
   }
 
-  const auth = buildAuth(session, bearer, baseUrl);
+  const auth = buildAuth(session, bearer, baseUrl, apiKey);
   return { mode: "jwt", auth, session, claims };
 }
 
 /**
  * Resource-metadata document per the MCP authorization spec.
  */
-export function buildResourceMetadata(): Record<string, unknown> {
+export function buildResourceMetadata(
+  // Defaults to the configured /mcp resource. /mcp/network passes its own URL.
+  resource: string = config.auth.resourceUrl,
+): Record<string, unknown> {
   return {
-    resource: config.auth.resourceUrl,
+    resource,
     authorization_servers: config.auth.authServerUrl
       ? [config.auth.authServerUrl]
       : [],

@@ -15,7 +15,7 @@ const SCHEDULE_TYPES: [ScheduleType, ...ScheduleType[]] = [
 export const commitClassTitle = "Commit a class (schedule + events)";
 
 /**
- * An instalment-priced programme charges unit_price x billable sessions, but the
+ * An instalment-priced programme charges unit_price x charged sessions, but the
  * session count does not exist until commit time — so classes_add_course records the
  * operator's TOTAL and leaves unit_price at 0, and the division happens here.
  *
@@ -23,14 +23,18 @@ export const commitClassTitle = "Commit a class (schedule + events)";
  * "EUR 300 for the term", the model put 300 into unit_price, which over 20 sessions
  * is EUR 6000. Documenting the field as "per session" was not enough, because at
  * classes_add_course time the divisor is genuinely unknowable.
+ *
+ * The divisor is the count of sessions created, all of them charged (`billable:
+ * true`). The class's session budget (`events_budget`) enters no price since
+ * API-20261130-001, so it must not be the divisor (agreed in
+ * handoff api-v1-to-zooza-mcp-20261130-001).
  */
 export function deriveUnitPrice(
   totalPrice: number,
-  billableEvents: number,
   createdCount: number,
 ): { unit_price: number; divisor: number } | null {
   if (!(totalPrice > 0)) return null;
-  const divisor = billableEvents > 0 ? billableEvents : createdCount;
+  const divisor = createdCount;
   if (!(divisor > 0)) return null;
   return { unit_price: Math.round((totalPrice / divisor) * 100) / 100, divisor };
 }
@@ -116,10 +120,10 @@ const scheduleShape = z.object({
     .number()
     .nonnegative()
     .describe("One-time enrollment fee on top of the class price."),
-  billable_events: z
+  events_budget: z
     .number()
     .nonnegative()
-    .describe("Billable sessions — what clients owe is computed from them."),
+    .describe("Session budget (planned session count). No effect on price."),
   billing_period_id: z
     .number()
     .int()
@@ -132,7 +136,7 @@ const scheduleShape = z.object({
     .optional()
     .describe(
       "TOTAL price for the whole run (instalment-priced programmes), passed through from classes_preview_schedule; " +
-        "unit_price is derived as total / billable sessions. Do NOT also pass a non-zero unit_price.",
+        "unit_price is derived as total / sessions created. Do NOT also pass a non-zero unit_price.",
     ),
 });
 
@@ -241,7 +245,6 @@ export async function runCommitClass(
   // themselves, and picking one would hide the mistake.
   const derived = deriveUnitPrice(
     schedule.total_price ?? 0,
-    schedule.billable_events,
     input.events.length,
   );
   if (schedule.total_price !== undefined && schedule.total_price > 0 && schedule.unit_price > 0) {
@@ -254,8 +257,8 @@ export async function runCommitClass(
   }
   if (schedule.total_price !== undefined && schedule.total_price > 0 && !derived) {
     return errorResult(
-      `Cannot turn the total ${schedule.total_price} into a per-session price: this class has no billable ` +
-        "sessions to divide by. Add sessions, or set billable_events on the class.",
+      `Cannot turn the total ${schedule.total_price} into a per-session price: this class has no sessions ` +
+        "to divide by. Add sessions first.",
     );
   }
 
@@ -352,12 +355,12 @@ export async function runCommitClass(
           date_string: e.date_string,
           time_string: e.time_minutes,
           duration: e.duration,
-          // Sessions are billable. This is NOT cosmetic: api-v1 only applies the
-          // `billable = 1` filter when billable_events > 0 (Schedule::get_remaining_events,
-          // Schedule.php:1194-1198, gated by billable_set from get_billable_events_settings).
-          // Creating non-billable events while ALSO setting billable_events > 0 makes that
-          // filter match nothing, so remaining_events = 0 and the class prices at ZERO —
-          // silently. That combination shipped and produced a EUR 0 course (schedule 7683).
+          // Sessions are charged for. `billable` alone decides that on every class, and
+          // a `false` session drops out of the price (api-v1 spec API-20261130-001,
+          // "After" rule 1; handoff api-v1-to-zooza-mcp-20261130-001). api-v1
+          // defaults an omitted flag to true from that release; it is sent explicitly so
+          // the price never rests on a default. A `false` here once shipped a EUR 0
+          // course (schedule 7683).
           billable: true,
         })),
       };
@@ -409,15 +412,14 @@ export async function runCommitClass(
         ? {
             pricing: {
               total_price: schedule.total_price,
-              billable_sessions: derived.divisor,
+              charged_sessions: derived.divisor,
               unit_price: derived.unit_price,
-              note: `Zooza charges per session, so the total ${schedule.total_price} was divided across ${derived.divisor} billable session(s) to give unit_price ${derived.unit_price}. Tell the operator the TOTAL, not the per-session figure.`,
+              note: `Zooza charges per session, so the total ${schedule.total_price} was divided across ${derived.divisor} session(s) to give unit_price ${derived.unit_price}. Tell the operator the TOTAL, not the per-session figure.`,
             },
           }
         : {}),
       warnings: [
         ...warnings,
-        ...billableWarnings(schedule.billable_events, createdEventIds.length),
         ...(paymentTemplateIds.length === 0
           ? [
               "No payment templates were attached — clients will see no payment schedule and the class bills nothing. Attach templates to the class in the Zooza admin, or check the programme's templates with setup_update_course_templates.",
@@ -485,7 +487,7 @@ function buildSchedulePayload(
     price: s.price,
     unit_price: derivedUnitPrice ?? s.unit_price,
     registration_fee: s.registration_fee,
-    billable_events: s.billable_events,
+    events_budget: s.events_budget,
     schedule_type: s.schedule_type,
   };
   // api-v1's Schedule validator (`Zooza\Resource\Schedule::insert_fields()`)
@@ -550,21 +552,6 @@ export function extractEventIds(
       .filter((id): id is number => typeof id === "number");
   }
   return [];
-}
-
-/**
- * Mirrors the app's own over/under-billable notice (app events_detail.js:1377-1385),
- * which the MCP had no equivalent of. A mismatch is not an error — a course can
- * deliberately charge for fewer sessions than it runs — but it is the kind of thing
- * an operator wants to hear about at creation time rather than at invoicing time.
- */
-export function billableWarnings(billableEvents: number, createdCount: number): string[] {
-  if (billableEvents <= 0 || billableEvents === createdCount) return [];
-  return [
-    billableEvents > createdCount
-      ? `This class charges for ${billableEvents} sessions but only ${createdCount} were created — clients would be billed for ${billableEvents - createdCount} session(s) that do not exist. Set billable_events to ${createdCount}, or add the missing dates.`
-      : `This class charges for ${billableEvents} of its ${createdCount} sessions — ${createdCount - billableEvents} session(s) are free. If that was not intended, set billable_events to ${createdCount}.`,
-  ];
 }
 
 function errorResult(text: string) {

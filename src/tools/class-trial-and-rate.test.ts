@@ -76,7 +76,7 @@ function fixedSchedule(overrides: Partial<ResolvedSchedule> = {}): ResolvedSched
     unit_price: 12,
     price: 120,
     registration_fee: 5,
-    billable_events: 1,
+    events_budget: 1,
     ...overrides,
   };
 }

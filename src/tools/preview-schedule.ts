@@ -99,11 +99,11 @@ export const previewScheduleInputSchema = {
     .nonnegative()
     .optional()
     .describe("One-time enrollment fee charged on top of the class price. Copied from the parent course when omitted."),
-  billable_events: z
+  events_budget: z
     .number()
     .nonnegative()
     .optional()
-    .describe("Number of billable sessions used to compute what clients owe. Copied from the parent course when omitted."),
+    .describe("Session budget (planned session count). No effect on price. Default: the course's."),
   billing_period_id: z
     .number()
     .int()
@@ -260,7 +260,8 @@ function resolveSchedule(
     unit_price: input.unit_price ?? toNumber(course.unit_price),
     price: input.price ?? toNumber(course.price),
     registration_fee: input.registration_fee ?? toNumber(course.registration_fee),
-    billable_events: input.billable_events ?? toNumber(course.billable_events),
+    // `billable_events` is api-v1's deprecated alias of the same number (API-20261130-001, Rename).
+    events_budget: input.events_budget ?? toNumber(course.events_budget ?? course.billable_events),
     billing_period_id: input.billing_period_id,
     ...(input.trial_enabled !== undefined ? { trial_enabled: input.trial_enabled } : {}),
     // Instalment courses price from unit_price x sessions, but the session count

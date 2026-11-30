@@ -9,7 +9,11 @@ description: Routing interview for the Zooza client reports app. Clients rarely 
 Clients of activity brands don't know report names and shouldn't have to. Your job:
 hear the worry, find the metric behind it, open the page that answers it. The pages
 live in the reports artifact (`artifacts/business-dashboard.html`); valid page ids are
-the `PAGES` registry entries. What data exists is defined by
+the `PAGES` registry entries. Real numbers come from `reports_get_data`, and the page
+id you route to is its `view`. Views with real numbers: `summary`, `unpaid`, `payments`,
+`churn`, `retention`, `attendance`, `trials`, `occupancy`, `clients_by_location`,
+`courses`, `locations`, `schedules`, `replacements`. No real numbers yet: `instructors`,
+`insights`. What data exists is defined by
 `artifacts/capability-manifest.json` — consult it before promising anything.
 
 ## Opening move
@@ -39,10 +43,17 @@ don't need to.
 - Empty seats / capacity → `occupancy`
 - Make-up credits vs free slots → `replacements` (detail: `replacements_tab`)
 - Per-class performance → `schedules`
-- Per-instructor performance → `instructors`
+- Per-instructor performance → not available yet: Zooza does not record per-instructor
+  figures. Say so plainly; offer `schedules` (per class) as the closest cut.
+
+**Performance by entity** — "how are my programmes / venues doing?"
+- Per-programme performance → `courses`
+- Per-venue performance → `locations`
 
 **The full picture** — "show me everything", monthly review ritual
-- `dashboard` (all tabs), or per-entity tabs: `courses`, `locations`, `insights`
+- `dashboard` (all tabs). Whole-business figures → `summary`. `insights` ("what needs attention right now") has
+  no real numbers yet: answer from `summary` plus `churn`, `attendance`, `occupancy` and
+  `unpaid`.
 
 Ambiguous symptom → ask ONE clarifying question framed as a choice, not a blank:
 "Is the worry more about people leaving, or people not paying?" Then route. Never ask

@@ -43,6 +43,12 @@ export interface SessionState {
   /** Per-company branding cache (logo data URI, primary color) — warmed by whoami,
    *  consumed when serving the reports artifact resource. See auth/branding.ts. */
   branding?: Map<number, import("./branding.js").CompanyBranding>;
+  /** Network HQ discovery for /mcp/network (spec ZMCP-20261123-001 §2) — filled by the
+   *  network whoami, or lazily on the first network tool call. In-memory, per replica. */
+  networks?: import("../network/types.js").NetworkSessionCache;
+  /** The network discovery currently running for this session, shared by concurrent
+   *  callers (src/network/context.ts ensureNetworks). In-memory, per replica. */
+  networksInFlight?: Promise<import("../network/types.js").NetworkSessionCache>;
 }
 
 /**

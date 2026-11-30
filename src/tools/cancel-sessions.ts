@@ -56,6 +56,9 @@ export const cancelSessionsDescription =
   "Allowed ONLY when exactly one session is in scope, because a make-up date belongs to one session. Attendees " +
   "who already have attendance marked (attended / no-show) and anyone waitlisted do NOT move — the preview counts " +
   "them.\n\n" +
+  "MONEY: a cancelled session with no make-up STAYS CHARGED — it still counts in the class price. Pass " +
+  "`not_charged: true` only when the operator says clients should not pay for it. With a make-up date the " +
+  "charge moves to the make-up session.\n\n" +
   "Sessions that already happened are left out unless you pass `include_past: true`. Only owners and assistants " +
   "can cancel; other roles are refused with an explanation.\n\n" +
   "This tool does NOT un-cancel a session, does NOT delete sessions (cancelling and deleting are different " +
@@ -127,7 +130,7 @@ export const cancelSessionsInputSchema = {
     .string()
     .optional()
     .describe(
-      "Client-facing email text. Required when notify is true.",
+      "Client-facing email text. Required with notify.",
     ),
   notify: z
     .boolean()
@@ -139,15 +142,18 @@ export const cancelSessionsInputSchema = {
     .boolean()
     .optional()
     .describe(
-      "Default false — past sessions are skipped and reported.",
+      "Default false — past sessions are skipped.",
     ),
+  not_charged: z
+    .boolean()
+    .optional()
+    .describe("Default false = stays charged."),
   replacement_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/)
     .optional()
     .describe(
-      "Make-up session date, \"YYYY-MM-DD HH:MM:SS\" — time defaults to the cancelled session's own. One " +
-        "session in scope only.",
+      "Make-up session date, \"YYYY-MM-DD HH:MM:SS\" — time defaults to the cancelled session's own.",
     ),
   replacement_place_id: z
     .number()
@@ -176,6 +182,7 @@ const previewInput = z.object({
   public_reason: z.string().optional(),
   notify: z.boolean().optional(),
   include_past: z.boolean().optional(),
+  not_charged: z.boolean().optional(),
   replacement_date: z.string().optional(),
   replacement_place_id: z.number().int().positive().optional(),
   replacement_room_id: z.number().int().nonnegative().optional(),
@@ -340,6 +347,12 @@ async function previewCancel(
         "clear it afterwards. Ask the operator why the sessions are cancelled, then call again.",
     );
   }
+  if (input.not_charged === true && input.replacement_date !== undefined) {
+    return errorResult(
+      "not_charged and replacement_date contradict each other: the make-up session takes over the cancelled " +
+        "session's charge, so clients would still pay for it. Drop one of the two.",
+    );
+  }
   if (input.notify === true && (!input.public_reason || input.public_reason.trim() === "")) {
     return errorResult(
       "notify: true emails clients a notice that quotes public_reason — without it they receive a bare " +
@@ -475,32 +488,7 @@ async function previewCancel(
   const stayingBehind =
     input.replacement_date !== undefined ? countFor(target[0]).staying : 0;
 
-  const event_payloads = target.map((row) => {
-    const id = toNum(row.id);
-    const payload: Record<string, unknown> & { id: number } = {
-      id,
-      status: "unplanned",
-      // Verified 2026-09-21 against production: api-v1's manual cancel path never
-      // clears `billable` (894 unplanned events still carry it, 61 of them on
-      // courses where `billable_events > 0` so it really prices), while the
-      // auto-cancel worker does (class/Event.php:661-668). Sending it explicitly is
-      // what stops a cancelled session from continuing to bill.
-      billable: false,
-      cancellation_reasoning: input.reason,
-    };
-    if (input.public_reason && input.public_reason.trim() !== "") {
-      payload.cancellation_reasoning_public = input.public_reason;
-    }
-    if (input.notify === true) payload.notify = true;
-    if (input.replacement_date !== undefined) {
-      payload.replacement_date = normaliseReplacementDate(input.replacement_date, row.date);
-      if (input.replacement_place_id !== undefined) {
-        payload.replacement_place_id = input.replacement_place_id;
-        payload.replacement_room_id = input.replacement_room_id ?? 0;
-      }
-    }
-    return payload;
-  });
+  const event_payloads = target.map((row) => buildCancelPayload(row, input));
 
   const warnings: string[] = [];
   if (alreadyCancelled.length > 0) {
@@ -545,6 +533,22 @@ async function previewCancel(
         "Zooza's cached counters and may be out of date. Re-run the preview, or check the session in Zooza.",
     );
   }
+  const charged = target.filter((row) => isCharged(row)).length;
+  if (input.replacement_date !== undefined) {
+    if (charged > 0) {
+      warnings.push("The charge moves with the session: the make-up is charged for, the cancelled one is not.");
+    }
+  } else if (input.not_charged === true) {
+    warnings.push(
+      `${charged} cancelled session(s) will no longer be charged for: they stop counting in the class price.`,
+    );
+  } else if (charged > 0) {
+    warnings.push(
+      `${charged} cancelled session(s) STAY CHARGED: they still count in the class price, so clients keep ` +
+        "paying for them. Tell the operator. If clients should not pay for them, prepare again with " +
+        "not_charged: true.",
+    );
+  }
   warnings.push("Cancelling issues no make-up credits — nobody's credit balance changes.");
 
   const summary = {
@@ -560,6 +564,15 @@ async function previewCancel(
       will_send: input.notify === true,
       messages: input.notify === true ? clients : 0,
       messages_if_enabled: clients,
+    },
+    charging: {
+      sessions_charged_now: charged,
+      after_cancel:
+        input.replacement_date !== undefined
+          ? "charge moves to the make-up session"
+          : input.not_charged === true
+            ? "not charged"
+            : "stay charged",
     },
     replacement:
       input.replacement_date === undefined
@@ -911,6 +924,51 @@ export function nonMovingCount(row: EventRow): number {
 
 /** Project a raw row into the shape the preview shows. Exported so a test can
  *  assert it against a realistic raw row rather than against our own guesses. */
+/** One `PUT events` row for a cancelled session. */
+export function buildCancelPayload(
+  row: { id?: number | string; date?: string },
+  input: {
+    reason?: string;
+    public_reason?: string;
+    notify?: boolean;
+    not_charged?: boolean;
+    replacement_date?: string;
+    replacement_place_id?: number;
+    replacement_room_id?: number;
+  },
+): Record<string, unknown> & { id: number } {
+  const payload: Record<string, unknown> & { id: number } = {
+    id: toNum(row.id),
+    status: "unplanned",
+    cancellation_reasoning: input.reason,
+  };
+  // No `billable` by default: a cancelled session stays charged, and with a make-up
+  // api-v1 moves the flag onto the replacement itself (owner ruling 2026-11-30;
+  // api-v1 spec API-20261130-001 "After" rule 4; agreed in handoff
+  // api-v1-to-zooza-mcp-20261130-001). An explicit `false` applies to the cancelled
+  // session only and is how the operator makes it free.
+  if (input.not_charged === true) payload.billable = false;
+  if (input.public_reason && input.public_reason.trim() !== "") {
+    payload.cancellation_reasoning_public = input.public_reason;
+  }
+  if (input.notify === true) payload.notify = true;
+  if (input.replacement_date !== undefined) {
+    payload.replacement_date = normaliseReplacementDate(input.replacement_date, row.date);
+    if (input.replacement_place_id !== undefined) {
+      payload.replacement_place_id = input.replacement_place_id;
+      payload.replacement_room_id = input.replacement_room_id ?? 0;
+    }
+  }
+  return payload;
+}
+
+/** `billable` from a session read, accepted as boolean or 0/1 — the same reading
+ *  copy-class.ts applies to its source sessions. */
+function isCharged(row: EventRow): boolean {
+  const v = (row as { billable?: unknown }).billable;
+  return v === true || v === 1 || v === "1";
+}
+
 export function projectSessionRow(row: EventRow): CancelPreviewSession {
   return {
     event_id: toNum(row.id),

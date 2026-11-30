@@ -82,6 +82,13 @@ export const config = {
     // claim on each request selects the URL; there is no global fallback.
     regionBaseUrls: parseRegionBaseUrls(),
     apiKey: required("ZOOZA_API_KEY"),
+    // /mcp/network's own api-v1 application key (spec ZMCP-20261123-001 §10; handoff
+    // franchise-app-to-api-v1-20261123-002, agreed: a dedicated network-MCP application,
+    // allowlisted with app 131 for network view types). Every api-v1 call from
+    // /mcp/network uses it; /mcp keeps `apiKey`. Unset → /mcp/network falls back to
+    // `apiKey` (slice 1 keeps working until api-v1 issues the key; a startup warning
+    // says so). Resolve through src/network/api-key.ts, never read directly.
+    networkApiKey: optional("ZOOZA_NETWORK_API_KEY", "") || null,
     // Legacy creds — only used when allowHardcoded is true AND no Bearer arrives.
     // Required even when allowHardcoded is false because tests / dev / migration
     // windows may flip the flag without redeploy.
@@ -134,6 +141,26 @@ export const config = {
     // against the server's CWD on startup. The parent dir is created lazily
     // on first write.
     logPath: optional("AUDIT_LOG_PATH", "logs/audit.log"),
+  },
+  features: {
+    // MCP Apps confirmation card for dual-phase previews (ZMCP-20261116-001).
+    // Off by default: when off, no `ui://` resource is registered and no tool
+    // carries `_meta.ui`, so tools/list is byte-identical to before. Phase 0 of
+    // the spec is proving a custom connector in claude.ai renders it at all.
+    confirmCards: bool("ZOOZA_FEATURE_CONFIRM_CARDS", false),
+    // How the card gets Zooza's Z2 styles. "bundled" (default) = real Z2 purged at
+    // build time (scripts/compile-z2.ts) and inlined, no network. "cdn" = <link> to
+    // the full bundle + CSP origins (host must honour `_meta.ui.csp`). "inline" =
+    // hand-copied rules.
+    cardCss: ((v) => (v === "cdn" || v === "inline" ? v : "bundled"))(optional("ZOOZA_CARD_CSS", "bundled")) as
+      | "bundled"
+      | "cdn"
+      | "inline",
+    cardCssUrl: optional("ZOOZA_CARD_CSS_URL", "https://cdn.zooza.sk/css/v2/v2_prod/style.css"),
+    // Zooza web app base URL for the tables' "Open in Zooza" action (row routes
+    // like `#registrations/{id}`, app/lib/moduleconfig/moduleconfig.js:541). Empty =
+    // no open action. Region/installation-specific, so no default.
+    appUrl: optional("ZOOZA_APP_URL", "") || null,
   },
   // OpenAI ChatGPT App domain verification token.
   // Set OPENAI_DOMAIN_CHALLENGE_TOKEN in the deployment env to enable the

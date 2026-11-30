@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, errors as joseErrors } from "jose";
+import { createRemoteJWKSet, jwtVerify, errors as joseErrors, type JWTVerifyGetKey } from "jose";
 import { config } from "../config.js";
 import type { JwtClaims } from "./types.js";
 import { parseScopes } from "./scopes.js";
@@ -48,12 +48,20 @@ export function extractBearer(authorizationHeader: string | undefined): string |
   return match ? match[1].trim() : null;
 }
 
-export async function validateJwt(token: string): Promise<JwtClaims> {
-  const jwks = getJwks();
+export interface ValidateJwtOptions {
+  /** Expected `aud` when MCP_REQUIRE_AUD is on: the resource URL of the MCP route the
+   *  token was sent to — the one that route's protected-resource metadata advertises.
+   *  Default `config.auth.resourceUrl` (/mcp); /mcp/network passes its own. */
+  audience?: string;
+  /** Key resolver; defaults to the auth server's remote JWKS. Test seam. */
+  keys?: JWTVerifyGetKey;
+}
+
+export async function validateJwt(token: string, opts: ValidateJwtOptions = {}): Promise<JwtClaims> {
   try {
-    const { payload } = await jwtVerify(token, jwks, {
+    const { payload } = await jwtVerify(token, opts.keys ?? getJwks(), {
       issuer: config.auth.authServerUrl,
-      ...(config.auth.requireAud ? { audience: config.auth.resourceUrl } : {}),
+      ...(config.auth.requireAud ? { audience: opts.audience ?? config.auth.resourceUrl } : {}),
     });
     const sub = payload.sub;
     if (typeof sub !== "string" || sub.length === 0) {

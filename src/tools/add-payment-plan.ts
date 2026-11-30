@@ -223,14 +223,14 @@ async function previewPlan(rawInput: unknown, auth: ZoozaAuth) {
   const priceSettings = (preview.price_settings as Record<string, unknown> | undefined) ?? {};
 
   if (instalments.length === 0 || total === 0) {
-    // Almost always the non-billable-sessions defect: api-v1 filters to billable = 1
-    // only when billable_events > 0, so a class with billable_events set and no
-    // billable sessions prices at exactly zero (fixed for new classes in 0.5.1).
+    // Only sessions with `billable = 1` enter a price (api-v1 spec API-20261130-001,
+    // "After" rule 1), so a class whose sessions are all marked not charged — or that
+    // has no session left to charge — prices at exactly zero.
     warnings.push(
       `This plan currently produces ${instalments.length} instalment(s) totalling ${total}. That usually means the ` +
-        `class has no BILLABLE sessions (billable units seen: ${toNum(priceSettings.total_units)}) while its ` +
-        "billable_events is set — Zooza then prices the class at zero. Fix the class's sessions or its " +
-        "billable_events before applying, or pass total_price to set the amount for this booking directly.",
+        `class has no sessions left that are charged for (charged units seen: ${toNum(priceSettings.total_units)}): ` +
+        "every remaining session is marked as not charged, or none remain. Check the class's sessions before " +
+        "applying, or pass total_price to set the amount for this booking directly.",
     );
   }
 

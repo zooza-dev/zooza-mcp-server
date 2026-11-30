@@ -229,6 +229,35 @@ function aggregateGrouped(
   return out;
 }
 
+/**
+ * Venue rollup. `locationsAll` is NOT one row per venue per month: it is one row per
+ * venue AND programme per month (api-v1 reports.php:631-637 selects `place_id,
+ * course_id`; checked on production 2026-11-30: 62 363 rows for 10 656 venue-months,
+ * `active_courses` never above 1). So stock figures are summed across the venue's
+ * programme rows of its latest month, never read from a single row.
+ * `churn_rate` is per venue-and-programme and cannot be rolled up, so it is left out.
+ */
+function aggregatePlaces(rows: RawRow[]): Array<Record<string, number | string>> {
+  const groups = new Map<string, RawRow[]>();
+  for (const row of rows) {
+    const id = String(row.place_id);
+    (groups.get(id) ?? groups.set(id, []).get(id)!).push(row);
+  }
+  const out: Array<Record<string, number | string>> = [];
+  for (const [id, grp] of groups) {
+    const lastPeriod = grp.reduce((m, r) => (r.period > m ? r.period : m), "");
+    const latest = grp.filter((r) => r.period === lastPeriod);
+    const agg: Record<string, number | string> = { place_id: id };
+    for (const k of ["received_payments", "net_revenue", "new_enrollments", "sessions"]) {
+      agg[k] = grp.reduce((s, x) => s + n(x[k]), 0);
+    }
+    agg.current_enrollments = latest.reduce((s, x) => s + n(x.current_enrollments), 0);
+    agg.active_courses = latest.filter((x) => n(x.active_courses) > 0).length;
+    out.push(agg);
+  }
+  return out;
+}
+
 function aggregateCompany(
   rows: RawRow[],
   sumKeys: readonly string[],
@@ -252,6 +281,10 @@ const QUESTIONS: Record<string, string> = {
   trials: "How are trials converting?",
   retention: "Are my clients coming back?",
   clients_by_location: "How many clients do I have at each venue?",
+  courses: "How are my programmes performing?",
+  locations: "How are my venues performing?",
+  schedules: "How are my classes performing?",
+  payments: "Where does my money come from?",
   replacements: "Can clients use their make-up credits, or are we overloaded?",
   summary: "How is my business doing overall?",
 };
@@ -384,7 +417,7 @@ export function focusReport(
   }
 
   if (view === "clients_by_location") {
-    const locs = aggregateGrouped(inRange(payload.locationsAll ?? [], range), "place_id", AGG.location.sum, AGG.location.last);
+    const locs = aggregatePlaces(inRange(payload.locationsAll ?? [], range));
     const rows = locs
       .filter((r) => n(r.current_enrollments) > 0)
       .map((r) => ({
@@ -456,6 +489,137 @@ export function focusReport(
       note: series.length
         ? `Period-over-period you kept ${rate}% — ${ret} continued, ${lost} lost.`
         : "No retention data for this period.",
+      truncated: false,
+    };
+  }
+
+  if (view === "schedules") {
+    const rows = schedules
+      .map((r) => ({
+        name: schedName(r.schedule_id),
+        programme: courseName(schedCourse.get(String(r.schedule_id))),
+        clients: n(r.current_enrollments),
+        new_enrollments: n(r.new_enrollments),
+        sessions: n(r.sessions),
+        received: Math.round(n(r.received_payments)),
+        churn_pct: Math.round(n(r.churn_rate) * 1000) / 10,
+        unpaid: n(r.unpaid_enrollments),
+      }))
+      .sort((a, b) => b.received - a.received);
+    const total = rows.reduce((s, r) => s + r.received, 0);
+    const c = cap(rows);
+    return {
+      ...base,
+      headline: {
+        class_count: rows.length,
+        total_clients: rows.reduce((s, r) => s + r.clients, 0),
+        received_payments: total,
+        total_sessions: rows.reduce((s, r) => s + r.sessions, 0),
+      },
+      rows: c.rows,
+      note: rows.length
+        ? `${rows.length} classes with activity, ${currency}${total} received. Sorted by payments received.`
+        : "No class activity for this period.",
+      truncated: c.truncated,
+    };
+  }
+
+  if (view === "courses") {
+    const courses = aggregateGrouped(inRange(payload.coursesAll ?? [], range), "course_id", AGG.course.sum, AGG.course.last);
+    // Classes per programme are counted from the class rows. `active_schedules` on the
+    // programme row is a per-month count, so its sum over several months is not a
+    // number of classes.
+    const classCount = new Map<string, number>();
+    for (const r of schedules) {
+      const cid = String(schedCourse.get(String(r.schedule_id)));
+      classCount.set(cid, (classCount.get(cid) ?? 0) + 1);
+    }
+    const rows = courses
+      .map((r) => ({
+        name: courseName(r.course_id),
+        clients: n(r.current_enrollments),
+        new_enrollments: n(r.new_enrollments),
+        classes: classCount.get(String(r.course_id)) ?? 0,
+        sessions: n(r.sessions),
+        received: Math.round(n(r.received_payments)),
+        churn_pct: Math.round(n(r.churn_rate) * 1000) / 10,
+      }))
+      .sort((a, b) => b.received - a.received);
+    const total = rows.reduce((s, r) => s + r.received, 0);
+    const c = cap(rows);
+    return {
+      ...base,
+      headline: {
+        programme_count: rows.length,
+        total_clients: rows.reduce((s, r) => s + r.clients, 0),
+        received_payments: total,
+        new_enrollments: rows.reduce((s, r) => s + r.new_enrollments, 0),
+      },
+      rows: c.rows,
+      note: rows.length
+        ? `${rows.length} programmes, ${currency}${total} received. Sorted by payments received.`
+        : "No programme activity for this period.",
+      truncated: c.truncated,
+    };
+  }
+
+  if (view === "locations") {
+    const rows = aggregatePlaces(inRange(payload.locationsAll ?? [], range))
+      .map((r) => ({
+        name: placeName(r.place_id),
+        clients: n(r.current_enrollments),
+        programmes: n(r.active_courses),
+        new_enrollments: n(r.new_enrollments),
+        sessions: n(r.sessions),
+        received: Math.round(n(r.received_payments)),
+      }))
+      .sort((a, b) => b.received - a.received);
+    const total = rows.reduce((s, r) => s + r.received, 0);
+    const c = cap(rows);
+    return {
+      ...base,
+      headline: {
+        venue_count: rows.length,
+        total_clients: rows.reduce((s, r) => s + r.clients, 0),
+        received_payments: total,
+      },
+      rows: c.rows,
+      note: rows.length
+        ? `${rows.length} venues, ${currency}${total} received. Sorted by payments received.`
+        : "No venue activity for this period.",
+      truncated: c.truncated,
+    };
+  }
+
+  if (view === "payments") {
+    // Field names as api-v1 returns them (reports.php:613-621).
+    const c = aggregateCompany(inRange(payload.companyAll ?? [], range), AGG.company.sum, AGG.company.last);
+    const methods = [
+      { method: "Cash", amount: c.cash_payments_sum ?? 0, count: c.cash_payments_count ?? 0 },
+      { method: "Card", amount: c.card_payments_sum ?? 0, count: c.card_payments_count ?? 0 },
+      { method: "Bank transfer", amount: c.transfer_payments_sum ?? 0, count: c.transfer_payments_count ?? 0 },
+      { method: "Direct debit", amount: c.direct_debit_sum ?? 0, count: c.direct_debit_count ?? 0 },
+    ]
+      .filter((m) => m.amount !== 0 || m.count !== 0)
+      .map((m) => ({ ...m, amount: Math.round(m.amount * 100) / 100 }))
+      .sort((a, b) => b.amount - a.amount);
+    const received = Math.round(c.received_payments ?? 0);
+    const refunds = Math.round(c.refunds ?? 0);
+    const discounts = Math.round(c.discounts ?? 0);
+    const top = methods[0];
+    return {
+      ...base,
+      headline: {
+        received_payments: received,
+        net_revenue: Math.round(c.net_revenue ?? 0),
+        refunds,
+        discounts,
+        top_method: top ? top.method : "—",
+      },
+      rows: methods,
+      note: received
+        ? `${currency}${received} received this period${top ? `, most of it by ${top.method.toLowerCase()} (${currency}${top.amount})` : ""}. Refunds ${currency}${refunds}, discounts ${currency}${discounts}.`
+        : "No payments recorded for this period.",
       truncated: false,
     };
   }

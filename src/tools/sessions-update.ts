@@ -402,10 +402,9 @@ async function runSessionsPrepareAdd(
     date_string: s.date,
     time_string: s.time !== undefined ? hhmmToMinutes(s.time) : defTimeMinutes,
     duration: s.duration ?? (defDuration > 0 ? defDuration : 60),
-    // Sessions are billable. NOT cosmetic: api-v1 only applies the `billable = 1`
-    // filter when billable_events > 0 (Schedule.php:1194-1198). Creating non-billable
-    // sessions can make a priced class read as €0 — see commit-class.ts for the full
-    // rationale (schedule 7683 shipped at €0 from exactly this).
+    // Sessions are charged for: `billable` alone decides that, and a `false` session
+    // drops out of the class price (api-v1 spec API-20261130-001, "After" rule 1).
+    // Sent explicitly so the price never rests on the API default — see commit-class.ts.
     billable: true,
     ...(input.notify ? { notify: true } : {}),
   }));
@@ -637,7 +636,7 @@ export const sessionsUpdateDescription =
   "\"add one more session at the end\", \"add a make-up class on 2026-05-04\"). Each new session needs a `date`; " +
   "its time, duration, trainer, venue and room default from the class. To append after the last session, first " +
   "resolve the class's latest session with sessions_find_events, then pass the next date. New sessions are " +
-  "created billable so a priced class keeps charging.\n\n" +
+  "created as charged sessions (they count in the class price).\n\n" +
   "The two modes are mutually exclusive — send event_ids/changes OR schedule_id/sessions, never both.\n\n" +
   "TWO CALLS either way. First WITHOUT `token`: returns a preview (per-session before→after for edits, or the " +
   "list of sessions to be created for adds) plus a single-use token. Show it to the operator and get explicit " +

@@ -31,7 +31,7 @@ describe("section model shape", () => {
       "name", "description", "url", "color", "course_type", "target_audience", "for_children", "archive",
     ]);
     expect(Object.keys(SECTIONS.price_and_payment.fields)).toEqual([
-      "price", "unit_price", "registration_fee", "money_collection", "price_type", "billable_events",
+      "price", "unit_price", "registration_fee", "money_collection", "price_type", "events_budget",
       "aliquot_settings", "force_full_first_installment", "late_registrations", "payments_managed_by_buyer",
       "downpayment", "downpayment_value", "downpayment_cap", "downpayment_due_type", "downpayment_due_days",
     ]);

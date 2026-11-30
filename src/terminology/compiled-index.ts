@@ -1712,7 +1712,7 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
     "id": "billable-session",
     "canonical_en": "Billable session",
     "category": "attendance",
-    "definition": "A session that counts towards the total used for price calculation in Programme/Class settings. Marking a session as non-billable (e.g. public holidays) excludes it from the price formula. This is a pricing tool only.",
+    "definition": "A session clients are charged for. The flag on the session alone decides whether it counts in the class price, on every class; new sessions are billable by default. Marking a session as non-billable (e.g. public holidays) excludes it from the price. This is a pricing tool only.",
     "synonyms": [
       "billable date",
       "chargeable session"
@@ -1743,7 +1743,7 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
         "co znamená € u termínu"
       ]
     },
-    "ai_notes": "Only discuss billable sessions when a customer explicitly asks about the billable session feature or pricing calculation. Never mention billable sessions in response to attendance, cancellation, or make-up questions. EXCEPTION — the zero-price symptom. A booking form showing 0 for a class that has a price IS a billable-session question, even when the customer never uses the words. Setup is two steps and stopping after the first produces exactly this: by default EVERY session is billable and the price is all sessions × unit price, but the moment a class is told \"10 billable sessions\" that default flips and ONLY sessions explicitly marked billable count. Mark none and the class calculates to zero. Confirmed against a live account 2026-09-13. 2026-11-20: THE € SYMBOL IN THE CALENDAR IS THIS FLAG. \"Why does this one class show a € next to its sessions\" is a billable-session question even when the words never appear: the Billable sessions checkbox in the session creator was ticked while those sessions were made. For a company that does not use the feature deliberately, the answer is to select those sessions in Activities - Sessions and clear the flag in bulk, not to explain pricing.",
+    "ai_notes": "Only discuss billable sessions when a customer explicitly asks about the billable session feature or pricing calculation. Never mention billable sessions in response to attendance or make-up questions. THE RULE (api-v1 API-20261130-001): a session is charged for when its billable flag is on, on every class. New sessions are billable by default. There is NO switch: the flag never has to be \"turned on\" for a class, and the session budget (formerly \"number of billable sessions\") has no effect on price. Never set the budget, or flag sessions, to make a class charge. THE ZERO-PRICE SYMPTOM. A booking form showing 0 for a class that has a price is a billable-session question, even when the customer never uses the words: every remaining session of that class is marked as not charged. The fix is to mark the sessions that should be paid for as billable, not to change the budget. CANCELLED SESSIONS. Cancelling a session does not make it free: it stays in the class price until a make-up session replaces it, and then the charge moves to the make-up. A cancelled session is free only when it is explicitly marked as not charged. THE € SYMBOL IN THE CALENDAR IS THIS FLAG: a session showing € is charged for.",
     "do_not_confuse_with": [
       {
         "term": "Make-up session",
@@ -1752,6 +1752,10 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
       {
         "term": "Free credits",
         "reason": "Billable sessions are a price calculation tool. Free credits are an attendance benefit."
+      },
+      {
+        "term": "Session budget",
+        "reason": "The session budget is a planned count with no effect on price. Billable sessions decide the price."
       }
     ]
   },
@@ -1866,6 +1870,35 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
     },
     "ai_notes": "When a customer asks why the first payment is lower or asks about pricing for mid-term joiners, this is the aliquot feature. Covered in content/faq/payments-and-billing-faq.md and content/guides/late-bookings.md.",
     "do_not_confuse_with": []
+  },
+  {
+    "id": "session-budget",
+    "canonical_en": "Session budget",
+    "category": "attendance",
+    "definition": "How many sessions a class is planned to deliver. Set on the Programme and overridable on the Class; stored as `events_budget` (formerly `billable_events`). It is a planning number only: it has no effect on any price. It is used to find classes that delivered more or fewer sessions than planned.",
+    "synonyms": [
+      "planned number of sessions"
+    ],
+    "deprecated": [
+      "number of billable sessions",
+      "billable events"
+    ],
+    "translations": {},
+    "intent_keywords": {
+      "en": [
+        "session budget",
+        "number of billable sessions",
+        "over budget",
+        "under budget"
+      ]
+    },
+    "ai_notes": "Never present the session budget as a way to enable or change billing, and never set it to make a class charge. What clients pay depends only on which sessions are billable and on the price per session.",
+    "do_not_confuse_with": [
+      {
+        "term": "Billable session",
+        "reason": "A billable session is one clients are charged for. The session budget is a count of planned sessions and never changes what anyone pays.\n"
+      }
+    ]
   },
   {
     "id": "unit-price",
