@@ -727,7 +727,7 @@ export interface RawAttendancePerson {
   };
 }
 
-/** Raw row from /v1/attendance?event_id=… listing. */
+/** Raw row from /v1/attendance/view?event_id=… listing. */
 export interface RawAttendanceRow {
   registration_id?: number;
   event_id?: number;

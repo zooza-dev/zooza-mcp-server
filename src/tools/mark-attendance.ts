@@ -95,7 +95,7 @@ export async function runMarkAttendance(
   try {
     const [attendanceRaw, eventCollection, callerCtx] = await Promise.all([
       zoozaFetch<RawAttendanceRow[] | { data?: RawAttendanceRow[] }>(
-        "/attendance",
+        "/attendance/view",
         { query: { event_id: input.event_id } },
         callAuth,
       ),

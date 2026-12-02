@@ -208,7 +208,7 @@ describe("sessions_get_attendance — additional trainers", () => {
 
   function attendanceHandler(detail: unknown, users: () => Response = () => ok(USERS)) {
     return (c: FetchCall) => {
-      if (c.path === "/attendance") return ok(ROWS);
+      if (c.path === "/attendance/view") return ok(ROWS);
       if (c.path === "/events") return ok({ total: 1, data: [detail] });
       if (c.path === "/users") return users();
       return ok({});

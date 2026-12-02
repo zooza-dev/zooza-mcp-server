@@ -77,7 +77,7 @@ export async function runGetAttendance(
     // assumed the detail path was sufficient.
     const [attendanceRows, eventCollection, caller] = await Promise.all([
       zoozaFetch<RawAttendanceRow[] | { data?: RawAttendanceRow[] }>(
-        "/attendance",
+        "/attendance/view",
         { query: { event_id: input.event_id } },
         callAuth,
       ),

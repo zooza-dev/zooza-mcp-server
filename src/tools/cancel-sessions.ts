@@ -305,7 +305,7 @@ async function fetchLiveCounts(
       try {
         const raw = await zoozaFetch<
           ApiListResponse<{ attendance?: string | null }> | Array<{ attendance?: string | null }>
-        >("/attendance", { query: { event_id: id } }, auth);
+        >("/attendance/view", { query: { event_id: id } }, auth);
         return [id, countRegisterForTest(unwrapList<{ attendance?: string | null }>(raw).records)] as const;
       } catch {
         return [id, countFromMaterialised(row)] as const;

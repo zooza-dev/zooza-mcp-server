@@ -230,7 +230,7 @@ async function countAttendees(auth: ZoozaAuth, eventId: number): Promise<number>
   try {
     const raw = await zoozaFetch<
       RawAttendanceRow[] | { data?: RawAttendanceRow[] }
-    >("/attendance", { query: { event_id: eventId } }, auth);
+    >("/attendance/view", { query: { event_id: eventId } }, auth);
     const rows = unwrapList<RawAttendanceRow>(raw).records;
     return rows.length;
   } catch {
