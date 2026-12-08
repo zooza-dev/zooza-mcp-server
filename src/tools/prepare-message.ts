@@ -4,7 +4,11 @@ import type { ZoozaAuth } from "../auth/types.js";
 import { COMPILED_MERGE_VAR_NAMES } from "../merge-vars/compiled-vars.js";
 import { ZoozaApiError, zoozaFetch } from "../zooza.js";
 import { companyIdSchema } from "./common.js";
-import type { RawEmailTemplate } from "./list-message-templates.js";
+import {
+  fetchEmailTemplates,
+  isReadOnlyTemplate,
+  type RawEmailTemplate,
+} from "./list-message-templates.js";
 import { savePlan, type MessagePlan } from "./message-plan-store.js";
 
 const audienceSchema = z
@@ -118,6 +122,43 @@ const TARGETING_FIELDS = [
   "segment_id",
   "labels",
 ] as const;
+
+/**
+ * Chooses the template content for a send. The first row of the type is the
+ * effective one (api-v1 orders the default before variants — handoff
+ * api-v1-to-zooza-mcp-20261208-001). A Zooza read-only email (`editable:
+ * false`) is never message content, and a null/blank subject or body is "no
+ * content", never an empty message.
+ */
+export function pickTemplateContent(
+  records: RawEmailTemplate[],
+  type: string,
+): { subject: string; body: string } | { error: string } {
+  const match = records.find((r) => r.type === type);
+  if (!match) {
+    const validTypes = [...new Set(records.filter((r) => !isReadOnlyTemplate(r)).map((r) => r.type))];
+    return {
+      error: `No email template of type '${type}'. Valid types for this company: ${validTypes.join(", ")}.`,
+    };
+  }
+  if (isReadOnlyTemplate(match)) {
+    return {
+      error:
+        `The '${type}' email is a Zooza system email (read-only) and cannot be used as message content. ` +
+        "Pick another template from comms_list_templates, or compose a custom subject+body.",
+    };
+  }
+  const subject = match.subject ?? "";
+  const body = match.body ?? "";
+  if (!subject.trim() || !body.trim()) {
+    return {
+      error:
+        `The '${type}' template has no ${!subject.trim() ? "subject" : "body"}, so there is nothing to send. ` +
+        "Pick another template from comms_list_templates, or compose a custom subject+body.",
+    };
+  }
+  return { subject, body };
+}
 
 export function hasTargeting(audience: AudienceInput): boolean {
   // whole_company is a valid audience on its own (no id needed). Only `true`
@@ -254,17 +295,11 @@ export async function runPrepareMessage(
     let body: string;
     let contentSource: "template" | "custom";
     if (hasTemplate) {
-      const rawTemplates = await zoozaFetch<RawEmailTemplate[]>("/email_templates", {}, companyAuth);
-      const records = Array.isArray(rawTemplates) ? rawTemplates : [];
-      const match = records.find((r) => r.type === input.content.template_type);
-      if (!match) {
-        const validTypes = [...new Set(records.map((r) => r.type))].join(", ");
-        return errorResult(
-          `No email template of type '${input.content.template_type}'. Valid types for this company: ${validTypes}.`,
-        );
-      }
-      subject = match.subject ?? "";
-      body = match.body ?? "";
+      const records = await fetchEmailTemplates(companyAuth);
+      const picked = pickTemplateContent(records, input.content.template_type!);
+      if ("error" in picked) return errorResult(picked.error);
+      subject = picked.subject;
+      body = picked.body;
       contentSource = "template";
     } else {
       subject = input.content.subject!;

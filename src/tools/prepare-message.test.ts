@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { projectTemplates, type RawEmailTemplate } from "./list-message-templates.js";
+import type { ZoozaAuth } from "../auth/types.js";
+import {
+  fetchEmailTemplates,
+  projectTemplates,
+  type RawEmailTemplate,
+} from "./list-message-templates.js";
 import {
   buildAudienceParams,
+  pickTemplateContent,
   extractMergeTags,
   findUnknownTags,
   hasTargeting,
@@ -158,5 +164,101 @@ describe("audience.billing_period_id", () => {
     expect(s.safeParse({ billing_period_id: [371, 433] }).success).toBe(false);
     expect(s.safeParse({ billing_period_id: "371|433" }).success).toBe(false);
     expect(s.safeParse({ billing_period_id: 371 }).success).toBe(true);
+  });
+});
+
+function tpl(over: Partial<RawEmailTemplate>): RawEmailTemplate {
+  return {
+    id: 0,
+    company_id: 7,
+    type: "registration_cancellation",
+    name: null,
+    hour: null,
+    subject: "Cancelled",
+    body: "<p>cancelled</p>",
+    is_default: false,
+    ...over,
+  };
+}
+
+describe("fetchEmailTemplates (handoff api-v1-to-zooza-mcp-20261208-001)", () => {
+  const auth = {} as ZoozaAuth;
+  const fetcherFor = (pages: unknown[]) => {
+    const calls: Array<Record<string, unknown> | undefined> = [];
+    const fetcher = async <T>(_p: string, init: { query?: Record<string, unknown> }) => {
+      calls.push(init.query);
+      return pages[calls.length - 1] as T;
+    };
+    return { fetcher, calls };
+  };
+
+  it("accepts today's bare array in one call", async () => {
+    const { fetcher, calls } = fetcherFor([[tpl({}), tpl({ type: "b" })]]);
+    expect(await fetchEmailTemplates(auth, fetcher)).toHaveLength(2);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("reads rows from the envelope's data", async () => {
+    const { fetcher } = fetcherFor([{ total: 1, page: 0, page_size: 500, settings: {}, data: [tpl({})] }]);
+    const rows = await fetchEmailTemplates(auth, fetcher);
+    expect(rows.map((r) => r.type)).toEqual(["registration_cancellation"]);
+  });
+
+  it("follows pages until rows reach total", async () => {
+    const { fetcher, calls } = fetcherFor([
+      { total: 3, page: 0, data: [tpl({ type: "a" }), tpl({ type: "b" })] },
+      { total: 3, page: 1, data: [tpl({ type: "c" })] },
+    ]);
+    const rows = await fetchEmailTemplates(auth, fetcher);
+    expect(rows.map((r) => r.type)).toEqual(["a", "b", "c"]);
+    expect(calls.map((q) => q?.page)).toEqual([0, 1]);
+  });
+
+  it("stops on an empty page rather than looping on a short total", async () => {
+    const { fetcher, calls } = fetcherFor([{ total: 9, data: [tpl({})] }, { total: 9, data: [] }]);
+    expect(await fetchEmailTemplates(auth, fetcher)).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("returns an empty list for an empty or odd response", async () => {
+    expect(await fetchEmailTemplates(auth, fetcherFor([null]).fetcher)).toEqual([]);
+    expect(await fetchEmailTemplates(auth, fetcherFor([{ total: 0, data: [] }]).fetcher)).toEqual([]);
+  });
+});
+
+describe("pickTemplateContent", () => {
+  it("returns the first row of the type", () => {
+    const records = [tpl({ subject: "Default" }), tpl({ subject: "Variant", name: "v" })];
+    expect(pickTemplateContent(records, "registration_cancellation")).toEqual({
+      subject: "Default",
+      body: "<p>cancelled</p>",
+    });
+  });
+
+  it("refuses a read-only Zooza email and keeps it out of the valid-types hint", () => {
+    const records = [tpl({ type: "login_link", editable: false, locked_by: "system" }), tpl({})];
+    const ro = pickTemplateContent(records, "login_link");
+    expect(ro).toHaveProperty("error");
+    expect((ro as { error: string }).error).toMatch(/read-only/);
+    const missing = pickTemplateContent(records, "nope") as { error: string };
+    expect(missing.error).toContain("registration_cancellation");
+    expect(missing.error).not.toContain("login_link");
+  });
+
+  it("treats a null or blank subject/body as no content", () => {
+    expect(pickTemplateContent([tpl({ type: "user_template", subject: null, body: null })], "user_template")).toHaveProperty("error");
+    expect(pickTemplateContent([tpl({ body: "  " })], "registration_cancellation")).toHaveProperty("error");
+  });
+
+  it("treats an absent editable flag as editable (today's API)", () => {
+    expect(pickTemplateContent([tpl({})], "registration_cancellation")).not.toHaveProperty("error");
+  });
+});
+
+describe("projectTemplates read-only marker", () => {
+  it("marks editable:false rows and leaves others unmarked", () => {
+    const { templates } = projectTemplates([tpl({ editable: false }), tpl({ type: "b" })], {});
+    expect(templates[0].read_only).toBe(true);
+    expect(templates[1]).not.toHaveProperty("read_only");
   });
 });

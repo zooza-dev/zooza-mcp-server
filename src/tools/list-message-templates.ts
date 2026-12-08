@@ -5,11 +5,16 @@ import { ZoozaApiError, zoozaFetch } from "../zooza.js";
 import { companyIdSchema } from "./common.js";
 
 /**
- * Upstream record from GET /v1/email_templates — bare JSON array, every field
- * always present (Email_Templates.php:151-208). For is_default rows, subject/
- * body are resolved server-side from translation keys in the company language,
- * and `id` points at the DEFAULTS table row — which is why we never expose it:
- * `type` is the only safe key for downstream tools.
+ * Upstream record from GET /v1/email_templates (Email_Templates.php:151-208).
+ * For Zooza defaults, subject/body are resolved server-side from translation
+ * keys in the company language, and `id` is not a usable key (it is `0` after
+ * api-v1 API-20261208-004) — `type` is the only safe key for downstream tools.
+ *
+ * `is_default` is declared here but api-v1 has never returned it (handoff
+ * api-v1-to-zooza-mcp-20261208-001); step 2 of that handoff replaces it with
+ * `classification`. `editable` / `locked_by` arrive with API-20261208-004:
+ * `editable: false` marks a Zooza read-only email (login link, payment
+ * reminder, admin notification) that must never be used as message content.
  */
 export interface RawEmailTemplate {
   id: number;
@@ -20,6 +25,63 @@ export interface RawEmailTemplate {
   subject: string | null;
   body: string | null;
   is_default: boolean;
+  editable?: boolean;
+  locked_by?: string | null;
+}
+
+/** Paged envelope GET /v1/email_templates returns after API-20261208-004. */
+interface EmailTemplatesEnvelope {
+  total?: number;
+  page?: number;
+  page_size?: number;
+  data?: RawEmailTemplate[];
+}
+
+type Fetcher = <T>(path: string, init: { query?: Record<string, unknown> }, auth: ZoozaAuth) => Promise<T>;
+
+/** api-v1 maximum page_size for email_templates (handoff api-v1-to-zooza-mcp-20261208-001). */
+const EMAIL_TEMPLATES_PAGE_SIZE = 500;
+/** Guard against an upstream `total` that never fills; 20 × 500 rows is far past any real company. */
+const EMAIL_TEMPLATES_MAX_PAGES = 20;
+
+/**
+ * Reads every email template row. Accepts both shapes: today's bare array, and
+ * the paged envelope `{ total, page, page_size, settings, data }` (page is
+ * zero-based). For the envelope, pages are followed until the rows received
+ * reach `total` — a list is only complete then.
+ */
+export async function fetchEmailTemplates(
+  auth: ZoozaAuth,
+  fetcher: Fetcher = zoozaFetch as Fetcher,
+): Promise<RawEmailTemplate[]> {
+  const first = await fetcher<RawEmailTemplate[] | EmailTemplatesEnvelope>(
+    "/email_templates",
+    { query: { page: 0, page_size: EMAIL_TEMPLATES_PAGE_SIZE } },
+    auth,
+  );
+  if (Array.isArray(first)) return first;
+  if (!first || typeof first !== "object") return [];
+
+  const rows = Array.isArray(first.data) ? [...first.data] : [];
+  const total = typeof first.total === "number" ? first.total : rows.length;
+  let page = 0;
+  while (rows.length < total && page + 1 < EMAIL_TEMPLATES_MAX_PAGES) {
+    page += 1;
+    const next = await fetcher<RawEmailTemplate[] | EmailTemplatesEnvelope>(
+      "/email_templates",
+      { query: { page, page_size: EMAIL_TEMPLATES_PAGE_SIZE } },
+      auth,
+    );
+    const more = Array.isArray(next) ? next : Array.isArray(next?.data) ? next.data : [];
+    if (more.length === 0) break;
+    rows.push(...more);
+  }
+  return rows;
+}
+
+/** True for a Zooza read-only email (api-v1 sends `editable: false`). Absent = editable. */
+export function isReadOnlyTemplate(r: RawEmailTemplate): boolean {
+  return r.editable === false;
 }
 
 export const listMessageTemplatesTitle = "List the company's automated email templates";
@@ -31,7 +93,8 @@ export const listMessageTemplatesDescription =
   "default or has customized it. Use this to see which automated emails exist, check what has been customized, " +
   "or look up a template's `type` before previewing or sending it (comms_send_message accepts that `type`). " +
   "This tool only lists email templates — for the merge variables (*|FIRST_NAME|* etc.) usable inside template " +
-  "bodies, use comms_list_merge_vars instead. Read-only; sends nothing. Bodies are full HTML and large — only " +
+  "bodies, use comms_list_merge_vars instead. A template marked `read_only` is a Zooza system email (e.g. login " +
+  "link, payment reminder) — show it as read-only, never offer it as message content. Read-only; sends nothing. Bodies are full HTML and large — only " +
   "set include_body when the user asks to see template content.";
 
 export const listMessageTemplatesInputSchema = {
@@ -64,6 +127,7 @@ type TemplateOut = {
   subject: string | null;
   is_default: boolean;
   hour: number | null;
+  read_only?: true;
   body?: string | null;
 };
 
@@ -85,6 +149,7 @@ export function projectTemplates(
       is_default: !!r.is_default,
       hour: r.hour,
     };
+    if (isReadOnlyTemplate(r)) out.read_only = true;
     if (opts.includeBody) out.body = r.body;
     return out;
   });
@@ -110,12 +175,7 @@ export async function runListMessageTemplates(
 
   try {
     // company_id is guaranteed by the resolveCompanyId wrapper in index.ts.
-    const raw = await zoozaFetch<RawEmailTemplate[]>(
-      "/email_templates",
-      {},
-      withCompany(auth, input.company_id!),
-    );
-    const records = Array.isArray(raw) ? raw : [];
+    const records = await fetchEmailTemplates(withCompany(auth, input.company_id!));
     const { templates, validTypes } = projectTemplates(records, {
       type: input.type,
       source: input.source ?? "all",
