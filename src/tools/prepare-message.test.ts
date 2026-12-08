@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ZoozaAuth } from "../auth/types.js";
 import {
   fetchEmailTemplates,
+  fetchValidTemplateTypes,
   projectTemplates,
   type RawEmailTemplate,
 } from "./list-message-templates.js";
@@ -112,7 +113,7 @@ describe("projectTemplates", () => {
       hour: null,
       subject: "Cancelled",
       body: "<p>cancelled</p>",
-      is_default: true,
+      classification: "system_default",
     },
     {
       id: 55,
@@ -122,7 +123,17 @@ describe("projectTemplates", () => {
       hour: null,
       subject: "Stay with us",
       body: "<p>custom</p>",
-      is_default: false,
+      classification: "customised_default",
+    },
+    {
+      id: 56,
+      company_id: 7,
+      type: "retention_notification",
+      name: "Spring offer",
+      hour: null,
+      subject: "Spring",
+      body: "<p>variant</p>",
+      classification: "variant",
     },
   ];
 
@@ -132,7 +143,7 @@ describe("projectTemplates", () => {
       type: "registration_cancellation",
       name: null,
       subject: "Cancelled",
-      is_default: true,
+      classification: "system_default",
       hour: null,
     });
     expect(templates[0]).not.toHaveProperty("id");
@@ -144,6 +155,15 @@ describe("projectTemplates", () => {
     expect(templates).toHaveLength(1);
     expect(templates[0].type).toBe("retention_notification");
     expect(templates[0].body).toBe("<p>custom</p>");
+  });
+
+  it("maps source to classification: default, customized and variant are separate groups", () => {
+    const types = (source: "default" | "customized" | "variant") =>
+      projectTemplates(RECORDS, { source }).templates.map((t) => t.name ?? t.type);
+    expect(types("default")).toEqual(["registration_cancellation"]);
+    expect(types("customized")).toEqual(["Our retention mail"]);
+    expect(types("variant")).toEqual(["Spring offer"]);
+    expect(projectTemplates(RECORDS, { source: "all" }).templates).toHaveLength(3);
   });
 
   it("derives valid types from the live records (never hardcoded)", () => {
@@ -176,7 +196,7 @@ function tpl(over: Partial<RawEmailTemplate>): RawEmailTemplate {
     hour: null,
     subject: "Cancelled",
     body: "<p>cancelled</p>",
-    is_default: false,
+    classification: "system_default",
     ...over,
   };
 }
@@ -220,6 +240,27 @@ describe("fetchEmailTemplates (handoff api-v1-to-zooza-mcp-20261208-001)", () =>
     expect(calls).toHaveLength(2);
   });
 
+  it("passes type and classification filters on every page", async () => {
+    const { fetcher, calls } = fetcherFor([
+      { total: 2, data: [tpl({})] },
+      { total: 2, data: [tpl({ classification: "variant" })] },
+    ]);
+    await fetchEmailTemplates(auth, fetcher, { type: "registration_cancellation" });
+    expect(calls).toEqual([
+      { type: "registration_cancellation", page: 0, page_size: 500 },
+      { type: "registration_cancellation", page: 1, page_size: 500 },
+    ]);
+  });
+
+  it("valid types come from one default row per type; sendableOnly drops read-only emails", async () => {
+    const rows = { total: 2, data: [tpl({ type: "login", editable: false }), tpl({ type: "lead_done" })] };
+    const all = fetcherFor([rows]);
+    expect(await fetchValidTemplateTypes(auth, {}, all.fetcher)).toEqual(["login", "lead_done"]);
+    expect(all.calls[0]?.classification).toBe("system_default|customised_default");
+    const sendable = fetcherFor([rows]);
+    expect(await fetchValidTemplateTypes(auth, { sendableOnly: true }, sendable.fetcher)).toEqual(["lead_done"]);
+  });
+
   it("returns an empty list for an empty or odd response", async () => {
     expect(await fetchEmailTemplates(auth, fetcherFor([null]).fetcher)).toEqual([]);
     expect(await fetchEmailTemplates(auth, fetcherFor([{ total: 0, data: [] }]).fetcher)).toEqual([]);
@@ -243,6 +284,11 @@ describe("pickTemplateContent", () => {
     const missing = pickTemplateContent(records, "nope") as { error: string };
     expect(missing.error).toContain("registration_cancellation");
     expect(missing.error).not.toContain("login_link");
+  });
+
+  it("uses the server-built hint when the type is unknown", () => {
+    const r = pickTemplateContent([], "nope", ["lead_done", "waitlist_done"]) as { error: string };
+    expect(r.error).toContain("Valid types for this company: lead_done, waitlist_done.");
   });
 
   it("treats a null or blank subject/body as no content", () => {

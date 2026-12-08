@@ -6,6 +6,7 @@ import { ZoozaApiError, zoozaFetch } from "../zooza.js";
 import { companyIdSchema } from "./common.js";
 import {
   fetchEmailTemplates,
+  fetchValidTemplateTypes,
   isReadOnlyTemplate,
   type RawEmailTemplate,
 } from "./list-message-templates.js";
@@ -133,10 +134,12 @@ const TARGETING_FIELDS = [
 export function pickTemplateContent(
   records: RawEmailTemplate[],
   type: string,
+  validTypesHint?: string[],
 ): { subject: string; body: string } | { error: string } {
   const match = records.find((r) => r.type === type);
   if (!match) {
-    const validTypes = [...new Set(records.filter((r) => !isReadOnlyTemplate(r)).map((r) => r.type))];
+    const validTypes =
+      validTypesHint ?? [...new Set(records.filter((r) => !isReadOnlyTemplate(r)).map((r) => r.type))];
     return {
       error: `No email template of type '${type}'. Valid types for this company: ${validTypes.join(", ")}.`,
     };
@@ -295,8 +298,13 @@ export async function runPrepareMessage(
     let body: string;
     let contentSource: "template" | "custom";
     if (hasTemplate) {
-      const records = await fetchEmailTemplates(companyAuth);
-      const picked = pickTemplateContent(records, input.content.template_type!);
+      const type = input.content.template_type!;
+      // `type` filters server-side; the hint is fetched only when the type is unknown.
+      const records = await fetchEmailTemplates(companyAuth, undefined, { type });
+      const hint = records.some((r) => r.type === type)
+        ? undefined
+        : await fetchValidTemplateTypes(companyAuth, { sendableOnly: true });
+      const picked = pickTemplateContent(records, type, hint);
       if ("error" in picked) return errorResult(picked.error);
       subject = picked.subject;
       body = picked.body;
