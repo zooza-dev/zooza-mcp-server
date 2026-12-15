@@ -23,7 +23,7 @@ export const SECTION_NAMES = [
   "price_and_payment",
   "online_booking",
   "booking_form_labels",
-  "makeup_sessions",
+  "replacements",
   "trial",
   "auto_enrolment",
   "attendance",
@@ -157,7 +157,7 @@ export const SECTIONS: Record<SectionName, SectionRule> = {
       custom_label_phone: {},
     },
   },
-  makeup_sessions: {
+  replacements: {
     types: ["full2"],
     fields: {
       allow_replacements: {},

@@ -344,9 +344,9 @@ describe("warning catalog", () => {
   it("warns on rescheduling on while make-ups enabled — and only then", () => {
     const expected =
       "Rescheduling and make-up sessions both on can confuse clients — the app recommends turning make-ups off.";
-    const withMakeups = course({ allow_replacements: 1 });
+    const withReplacements = course({ allow_replacements: 1 });
     expect(
-      expectPlan(buildSettingsPlan(withMakeups, "attendance", { allow_rescheduling_of_events: true }))
+      expectPlan(buildSettingsPlan(withReplacements, "attendance", { allow_rescheduling_of_events: true }))
         .warnings,
     ).toContain(expected);
     expect(

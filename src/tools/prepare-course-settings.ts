@@ -26,7 +26,7 @@ export const prepareCourseSettingsInputSchema = {
     .enum(SECTION_NAMES)
     .describe(
       "Which settings tile to change — one section per call, mirroring the Zooza app's settings dashboard. " +
-        "'trial', 'makeup_sessions', and 'auto_enrolment' only exist for 'booking for full programme duration' " +
+        "'trial', 'replacements', and 'auto_enrolment' only exist for 'booking for full programme duration' " +
         "(full2) programmes.",
     ),
   changes: z

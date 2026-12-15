@@ -113,7 +113,7 @@ export const previewEventsInputSchema = {
       }),
     )
     .optional()
-    .describe("One-off sessions on specific dates, added on top of any recurrence blocks (e.g. an extra makeup date)."),
+    .describe("One-off sessions on specific dates, added on top of any recurrence blocks (e.g. an extra make-up date)."),
   skip_holidays: z
     .boolean()
     .optional()

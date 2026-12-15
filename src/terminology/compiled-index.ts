@@ -1457,7 +1457,7 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
     "do_not_confuse_with": []
   },
   {
-    "id": "make-up-session",
+    "id": "replacement",
     "canonical_en": "Make-up session",
     "category": "attendance",
     "definition": "A replacement session a client can attend after cancelling a scheduled session in advance (before the cancellation deadline). The make-up credit is generated automatically on cancellation. The client selects from available slots in any compatible class that has capacity.",
@@ -1548,7 +1548,7 @@ export const TERMINOLOGY_INDEX: TerminologyEntry[] = [
     ]
   },
   {
-    "id": "transferred-make-up-session",
+    "id": "replacement-transfer",
     "canonical_en": "Transferred make-up session",
     "category": "attendance",
     "definition": "Unused make-up credits that are carried over to the next class or billing period when the current class ends. Configured in Settings → Other → Make-up sessions (General Settings). Three modes: transfer up to a set number, expire all at class end, or expire after a fixed number of days. The transferred credits get a new expiration date and can be used in the next period/programme.",

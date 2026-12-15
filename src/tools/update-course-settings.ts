@@ -56,8 +56,8 @@ export const updateCourseSettingsInputSchema = {
     .optional()
     .describe(
       "Which settings tile to change — required on the FIRST call. One section per call, mirroring the Zooza " +
-        "app's settings dashboard. 'trial', 'makeup_sessions' and 'auto_enrolment' only exist for 'booking for " +
-        "full programme duration' (full2) programmes.",
+        "app's settings dashboard. 'trial', 'replacements' " +
+        "and 'auto_enrolment' only exist for 'booking for full programme duration' (full2) programmes.",
     ),
   changes: z
     .record(z.unknown())

@@ -1223,7 +1223,7 @@ terms:
   # ATTENDANCE
   # ──────────────────────────────────────────────
 
-  - id: make-up-session
+  - id: replacement
     canonical_en: "Make-up session"
     category: "attendance"
     definition: >
@@ -1327,7 +1327,7 @@ terms:
       exactly this case.
     public: true
 
-  - id: transferred-make-up-session
+  - id: replacement-transfer
     canonical_en: "Transferred make-up session"
     category: "attendance"
     definition: >

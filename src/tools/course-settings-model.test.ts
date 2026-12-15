@@ -17,7 +17,7 @@ describe("section model shape", () => {
       "price_and_payment",
       "online_booking",
       "booking_form_labels",
-      "makeup_sessions",
+      "replacements",
       "trial",
       "auto_enrolment",
       "attendance",
@@ -44,7 +44,7 @@ describe("section model shape", () => {
       "custom_label_note", "custom_label_first_name", "custom_label_last_name",
       "custom_label_email", "custom_label_phone",
     ]);
-    expect(Object.keys(SECTIONS.makeup_sessions.fields)).toEqual([
+    expect(Object.keys(SECTIONS.replacements.fields)).toEqual([
       "allow_replacements", "allow_replacements_waitlist", "allow_custom_replacements",
       "auto_approve_custom_replacements", "allow_replacement_cancellation", "allow_reschedule_of_replacements",
       "allow_using_replacement_credits_as_discount", "allow_replacements_from_other_companies",
@@ -82,8 +82,8 @@ describe("section model shape", () => {
 });
 
 describe("section gating by programme type", () => {
-  it("gates makeup_sessions / trial / auto_enrolment to full2 only", () => {
-    for (const section of ["makeup_sessions", "trial", "auto_enrolment"] as const) {
+  it("gates replacements / trial / auto_enrolment to full2 only", () => {
+    for (const section of ["replacements", "trial", "auto_enrolment"] as const) {
       expect(sectionAvailable(section, "full2")).toBe(true);
       expect(sectionAvailable(section, "single")).toBe(false);
       expect(sectionAvailable(section, "open")).toBe(false);
@@ -217,7 +217,7 @@ describe("enum validation", () => {
     ["trial", "trial_events_capacity", "none", ["all", "extra_capacity"]],
     ["trial", "trial_length_type", "months", ["days", "events"]],
     ["auto_enrolment", "retention_type", "auto", ["none", "suggest_schedules", "duplicate_schedule"]],
-    ["makeup_sessions", "replacement_time_limit_type", "during", ["before", "after"]],
+    ["replacements", "replacement_time_limit_type", "during", ["before", "after"]],
     ["basic_info", "course_type", "workshop", ["course", "event", "online_event", "photography"]],
     ["basic_info", "target_audience", "kids", ["groups", "individuals"]],
   ];
