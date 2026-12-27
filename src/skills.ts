@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SKILLS_DIR = resolve(
+export const SKILLS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "..",
   "skills",
@@ -74,7 +74,7 @@ export function buildSkillInstructions(skills: Skill[]): string {
   return sections.join("\n");
 }
 
-function parseFrontmatter(content: string): {
+export function parseFrontmatter(content: string): {
   meta: Record<string, string>;
   body: string;
 } {

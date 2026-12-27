@@ -66,6 +66,18 @@ describe("runCallTool", () => {
     expect(textOf(res)).toContain("todos_add");
   });
 
+  it("refuses a destructive tool and points to the direct call, without running it", async () => {
+    const { handles } = setup();
+    const cancel = vi.fn<Handler>();
+    const tool = fakeTool({ event_ids: z.array(z.number()).describe("e") }, cancel, "Cancel sessions");
+    (tool as unknown as { annotations: object }).annotations = { readOnlyHint: false, destructiveHint: true };
+    handles.set("sessions_cancel", tool);
+    const res = await runCallTool({ name: "sessions_cancel", arguments: { event_ids: [1] } }, handles, undefined);
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toContain("call sessions_cancel directly");
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
   it("refuses to dispatch to itself", async () => {
     const { handles } = setup();
     const res = await runCallTool({ name: "call_tool", arguments: { name: "todos_add" } }, handles, undefined);

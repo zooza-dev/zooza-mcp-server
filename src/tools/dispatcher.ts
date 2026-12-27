@@ -10,6 +10,14 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 // every server-side guard still applies: the inner tool's own audit() entry, its
 // scopeGuard, resolveCompanyId and dual-phase confirmation. The dispatcher adds no
 // authority of its own — it is a different door to the same rooms.
+//
+// One room is locked from this door: a tool annotated destructiveHint:true. Clients
+// gate those behind their own approval prompt, keyed on the tool the model calls —
+// through call_tool that prompt would be keyed on call_tool, whose annotation says
+// non-destructive. So call_tool refuses them, which keeps its own
+// destructiveHint:false accurate (Claude Connectors Directory requires accurate
+// annotations; handoff zooza_platform-to-zooza-mcp-20261223-001). Every destructive
+// tool must therefore be core-listed — tool-manifest.test.ts enforces it.
 
 type ToolResult = {
   isError?: boolean;
@@ -131,6 +139,13 @@ export async function runCallTool(
   if (!args.success) return text(`Missing "name" — the Zooza tool to run, e.g. "${scope.example ?? "todos_add"}".`, true);
   const found = lookup(args.data.name, handles, scope);
   if ("error" in found) return found.error;
+  if (found.handle.annotations?.destructiveHint === true) {
+    return text(
+      `${args.data.name} is not called through call_tool — it is destructive, so call ${args.data.name} directly ` +
+        "(it is in your tool list) so the user's client can ask for approval.",
+      true,
+    );
+  }
 
   // Validate exactly as the SDK validates a direct call, so the inner handler sees
   // the same parsed (defaulted, coerced) arguments either way.

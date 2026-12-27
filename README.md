@@ -38,9 +38,11 @@
 
 It lets activity managers, school administrators, and franchise operators manage schedules, track attendance, create classes, handle bookings and enquiries, set up instalment billing, and query their data through natural language conversation — using Claude, ChatGPT, or any MCP-compatible AI client — without opening the Zooza dashboard.
 
-> **Zooza powers 500,000+ learners across Slovakia, the Czech Republic, Germany, the UK, and beyond** — from single-location dance schools to international franchise networks. This MCP server brings the same platform to any AI client that speaks the [Model Context Protocol](https://modelcontextprotocol.io).
+> Zooza runs single-location activity brands and multi-location franchise networks alike. This MCP server brings the same platform to any AI client that speaks the [Model Context Protocol](https://modelcontextprotocol.io).
 
 **New to Zooza?** [Create a free account at signup.zooza.online](https://signup.zooza.online) — it takes under 2 minutes.
+
+**Building your own app on Zooza?** Start at [zooza.dev](https://zooza.dev) — Zooza for developers.
 
 ---
 
@@ -186,7 +188,7 @@ Download the latest plugin from [Releases](../../releases) (file named `zooza-pl
 
 The plugin includes the MCP connection config, guided workflow skills, and automatic session context.
 
-> **Note:** Five of the 35 tools (`get_terminology`, `explain_data_model`, `comms_list_merge_vars`, `classes_list_schedule_patterns`, `negotiate_terminology`) work without any Zooza account — useful for exploring how the data model works before connecting live data.
+> **Note:** Five of the 47 tools (`get_terminology`, `explain_data_model`, `comms_list_merge_vars`, `classes_list_schedule_patterns`, `negotiate_terminology`) work without any Zooza account — useful for exploring how the data model works before connecting live data.
 
 ---
 
@@ -224,7 +226,9 @@ The `negotiate_terminology` tool lets Claude learn your business's specific voca
 
 ## Available tools
 
-35 tools covering scheduling, attendance, bookings and leads, client communication, payments and instalment billing, reporting, class and session editing, and Zooza domain knowledge.
+47 tools covering scheduling, attendance, bookings and leads, client communication, payments and instalment billing, reporting, class and session editing, and Zooza domain knowledge. A separate endpoint, `/mcp/network`, serves 13 more tools for franchise network HQs.
+
+Your client lists the tools for daily work directly. The rest are reached through `get_tool_schema` → `call_tool` (see [Utilities](#utilities)).
 
 ### Scheduling & class management
 
@@ -237,6 +241,8 @@ The `negotiate_terminology` tool lets Claude learn your business's specific voca
 | `classes_preview_schedule` | Preview a recurring class schedule before committing |
 | `classes_preview_events` | Preview individual sessions across a date range |
 | `classes_commit_class` | Create a class with a full recurring session schedule |
+| `classes_add_share_link` | Create an expiring private registration link for one class — e.g. late enrolment into a full or closed class |
+| `classes_list_share_links` | List a class's private registration links with their status and expiry |
 
 ### Editing classes & sessions
 
@@ -247,6 +253,7 @@ Every edit is a two-step **preview → confirm** — you call the same tool twic
 | `classes_update` | Edit a class — name, price, capacity, billing period, instructor, venue, or duration. Call once to preview, again with the token to apply |
 | `sessions_update` | Edit specific sessions — reschedule a date/time, or change instructor, venue, or duration. Call once to preview, again with the token to apply. Can notify affected clients |
 | `classes_update_course_settings` | Change programme settings one section at a time — pricing, online booking, make-ups, trial, auto-enrolment, attendance, feedback, or archiving |
+| `sessions_cancel` | Cancel sessions so they don't take place — the pool is closed, the trainer is ill. A cancelled session stays visible with a cancelled status; it is not deleted. Call once to preview, again with the token to apply |
 | `trainers_add_helpers` | Register additional lecturers (second instructor / assistant / helper) on classes and pick which sessions each works — "Martin Mondays, Peter Tuesdays, both Wednesdays". Call once to preview, again with the token to apply |
 
 ### Attendance
@@ -264,6 +271,7 @@ Every edit is a two-step **preview → confirm** — you call the same tool twic
 |---|---|
 | `bookings_find` | Find who is enrolled in a class, resolve a client, or list unpaid registrations |
 | `bookings_add_lead` | Capture an inbound enquiry as a trackable lead record. Does not enrol, charge, or email the customer |
+| `bookings_copy_booking` | Copy a booking into another class (the client continues into a new term) or move it there with its payment history. Preview, then apply |
 
 ### Client communication
 
@@ -271,6 +279,7 @@ Every edit is a two-step **preview → confirm** — you call the same tool twic
 |---|---|
 | `comms_list_templates` | List the automated email templates Zooza sends to this company's clients |
 | `comms_send_message` | Email an audience (programme, class, booking, client, or segment). Call once to plan — nothing is sent — then again with the token to send |
+| `comms_find_messages` | Read one client's message history — emails Zooza sent them, their replies, and SMS |
 | `comms_find_replies` | Read what customers replied back to your Zooza emails, and mark a reply `todo` or `resolved` so the same one isn't handled twice |
 
 ### Payments & instalment billing
@@ -282,6 +291,8 @@ Setting up instalments is three separate objects: the programme carries the **pr
 | `setup_add_payment_template` | Create a company-level payment plan template — how many instalments, how often, with what discount and rounding. The template never carries the price |
 | `setup_update_course_templates` | Choose which templates a programme offers clients — attach new ones, and detach the ones Zooza auto-attached that shouldn't be there. Preview, then confirm |
 | `payments_add_plan` | Put one booking on a payment plan. Preview returns the total and the instalment dates, then confirm to apply |
+| `payments_send_invoice` | Issue the invoice (payment confirmation) for up to 25 bookings and email it to the client. Preview, then confirm |
+| `payments_find_orders` | List a client's product orders (e.g. a competition entry fee) with payment state. Course bookings are not orders |
 
 ### Leads, labels & follow-up
 
@@ -326,6 +337,8 @@ These five tools carry Zooza-specific knowledge and work without credentials —
 | Tool | What it does |
 |---|---|
 | `get_skill` | Load a guided playbook for multi-step workflows |
+| `get_tool_schema` | Return the description and input schema of any Zooza tool, including tools not in your client's list |
+| `call_tool` | Run a Zooza tool that isn't in your client's list by name. Write tools still preview first and need confirmation. Destructive tools (`sessions_cancel`) are always called directly, so your client can ask for approval |
 | `submit_feedback` | Submit a feature request or bug report to the Zooza engineering team |
 
 ---

@@ -295,6 +295,7 @@ import {
 import { registerTableResource, tableToolMeta } from "./ui/table/index.js";
 import { auditCard, auditTable, scopeGuard, type ToolResult } from "./server/wrappers.js";
 import { serverIcons, ZOOZA_ICON_PNG, ZOOZA_ICON_SVG } from "./server/icons.js";
+import { registerDiscoveryRoutes } from "./server/discovery.js";
 import { createMcpRouteHandler } from "./server/mcp-route.js";
 import {
   createNetworkMcpServer,
@@ -1514,9 +1515,10 @@ async function main(): Promise<void> {
     res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS, DELETE");
     res.set(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID",
+      "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID, If-None-Match",
     );
-    res.set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate");
+    // ETag: the discovery documents (src/server/discovery.ts) are revalidated with it.
+    res.set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate, ETag");
     res.set("Access-Control-Max-Age", "86400");
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -1550,6 +1552,9 @@ async function main(): Promise<void> {
   app.get("/icon.svg", (_req, res) => {
     res.type("image/svg+xml").set("Cache-Control", "public, max-age=3600").send(ZOOZA_ICON_SVG);
   });
+
+  // MCP Server Card + Agent Skills index — public, so agents can discover us.
+  registerDiscoveryRoutes(app);
 
   // OpenAI ChatGPT App domain verification — place token in OPENAI_DOMAIN_CHALLENGE_TOKEN env var.
   // Required for ChatGPT MCP app submission (platform.openai.com/apps).

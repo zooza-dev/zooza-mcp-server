@@ -10,6 +10,16 @@ const indexSrc = readFileSync(join(here, "index.ts"), "utf8");
 /** The tool names actually registered in index.ts. Every tool is registered via
  *  `server.registerTool("<name>", …)`, so the name is the first string literal
  *  after the call (the arg may sit on the next line — \s* spans the newline). */
+/** Tools whose registration block in `src` carries `destructiveHint: true`. A block
+ *  runs from one `server.registerTool(` to the next. */
+function destructiveToolNames(src: string): string[] {
+  return src
+    .split(/server\.registerTool\(/)
+    .slice(1)
+    .filter((block) => /destructiveHint:\s*true/.test(block))
+    .map((block) => /^\s*"([a-z0-9_]+)"/.exec(block)?.[1] ?? "(unparsed)");
+}
+
 function registeredToolNames(): string[] {
   const names = new Set<string>();
   const re = /server\.registerTool\(\s*"([a-z0-9_]+)"/g;
@@ -32,6 +42,15 @@ describe("tool-manifest", () => {
     for (const name of CORE_TOOL_NAMES) expect(TOOL_NAMES).toContain(name);
     expect(CORE_TOOL_NAMES).toContain("call_tool");
     expect(CORE_TOOL_NAMES).toContain("get_tool_schema");
+  });
+
+  it("every destructive tool is core — call_tool refuses them (src/tools/dispatcher.ts)", () => {
+    // call_tool keeps destructiveHint:false only because it refuses destructive tools,
+    // so the client's approval prompt is keyed on the real tool. A destructive tool
+    // that is dispatch-only would be unreachable: list it in CORE_TOOL_NAMES.
+    const destructive = destructiveToolNames(indexSrc);
+    expect(destructive).toContain("sessions_cancel"); // the parser still finds them
+    for (const name of destructive) expect(CORE_TOOL_NAMES).toContain(name);
   });
 
   it("TOOL_COUNT equals the list length", () => {
