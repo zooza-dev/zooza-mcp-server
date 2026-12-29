@@ -28,7 +28,7 @@ import type { RequestAuthContext } from "./auth/types.js";
 import { config } from "./config.js";
 import { buildSkillInstructions, loadAllSkills } from "./skills.js";
 import { TERMINOLOGY_INSTRUCTIONS, TERMINOLOGY_INDEX } from "./terminology/index.js";
-import { ROUTING_INSTRUCTIONS } from "./instructions.js";
+import { DISPATCH_INSTRUCTION, ROUTING_INSTRUCTIONS } from "./instructions.js";
 import { SERVER_VERSION } from "./tool-manifest.js";
 import {
   commitClassDescription,
@@ -392,7 +392,14 @@ function createMcpServer(
       // it; the /icon.svg route stays for hosts that ask for it by URL.
       icons: serverIcons(),
     },
-    COMBINED_INSTRUCTIONS ? { instructions: COMBINED_INSTRUCTIONS } : undefined,
+    COMBINED_INSTRUCTIONS
+      ? {
+          // `?toolsets=all` hides the dispatcher, so its routing paragraph goes too.
+          instructions: listing.all
+            ? COMBINED_INSTRUCTIONS.replace(DISPATCH_INSTRUCTION, "")
+            : COMBINED_INSTRUCTIONS,
+        }
+      : undefined,
   );
   const toolHandles = captureToolHandles(server);
 

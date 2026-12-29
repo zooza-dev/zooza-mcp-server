@@ -35,6 +35,13 @@ const BUCKETS = new Set([
 
 const CORE = new Set(CORE_TOOL_NAMES);
 
+/** The dispatcher pair (src/tools/dispatcher.ts). With `?toolsets=all` every tool is
+ *  listed, so there is nothing left for it to reach — and OpenAI's plugin guidelines
+ *  (§6.2, developers.openai.com/apps-sdk/app-submission-guidelines) reject a generic
+ *  executor in a submitted app. The ChatGPT plugin connects with `?toolsets=all`, so
+ *  that listing hides the pair. */
+const DISPATCHER = new Set(["call_tool", "get_tool_schema"]);
+
 export function bucketOf(toolName: string): string {
   const prefix = toolName.split("_", 1)[0];
   return BUCKETS.has(prefix) ? prefix : "meta";
@@ -59,7 +66,8 @@ export function parseToolsetsParam(raw: unknown): ToolListing {
 }
 
 export function isListed(toolName: string, listing: ToolListing): boolean {
-  if (listing.all || CORE.has(toolName)) return true;
+  if (listing.all) return !DISPATCHER.has(toolName);
+  if (CORE.has(toolName)) return true;
   return listing.extraBuckets.has(bucketOf(toolName));
 }
 
@@ -70,7 +78,7 @@ export function listedToolNames(listing: ToolListing): string[] {
 
 /** Names reachable only through call_tool for this listing. */
 export function dispatchOnlyToolNames(listing: ToolListing): string[] {
-  return TOOL_NAMES.filter((n) => !isListed(n, listing));
+  return TOOL_NAMES.filter((n) => !isListed(n, listing) && !DISPATCHER.has(n));
 }
 
 /** Records every RegisteredTool handle as the server registers it, so the

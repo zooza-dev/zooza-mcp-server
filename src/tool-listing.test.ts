@@ -16,9 +16,11 @@ describe("tool listing", () => {
     expect(both).toEqual([...TOOL_NAMES].sort());
   });
 
-  it("?toolsets=all lists every tool and leaves nothing dispatch-only", () => {
+  it("?toolsets=all lists every tool but the dispatcher, and leaves nothing dispatch-only", () => {
     const all = parseToolsetsParam("all");
-    expect(listedToolNames(all).length).toBe(TOOL_NAMES.length);
+    expect(listedToolNames(all).length).toBe(TOOL_NAMES.length - 2);
+    expect(listedToolNames(all)).not.toContain("call_tool");
+    expect(listedToolNames(all)).not.toContain("get_tool_schema");
     expect(dispatchOnlyToolNames(all)).toEqual([]);
   });
 
