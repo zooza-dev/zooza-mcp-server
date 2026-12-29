@@ -12,7 +12,6 @@
   "homepage": "https://www.zooza.online/mcp/",
   "repository": "https://github.com/zooza-dev/zooza-mcp-server",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://www.zooza.online/mcp/",
   "supportUrl": "https://help.zooza.online",
   "privacyPolicyUrl": "https://www.zooza.online/privacy-policy/",
