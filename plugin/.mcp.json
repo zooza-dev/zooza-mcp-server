@@ -2,7 +2,7 @@
   "mcpServers": {
     "zooza": {
       "type": "http",
-      "url": "http://localhost:3001/mcp"
+      "url": "https://mcp.zooza.app/mcp"
     }
   }
 }

@@ -50,6 +50,31 @@ describe("server.json (MCP Registry entry)", () => {
   });
 });
 
+describe("Claude plugin manifest (plugin/.claude-plugin/plugin.json)", () => {
+  const manifest = JSON.parse(
+    readFileSync(join(root, "plugin", ".claude-plugin", "plugin.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const example = JSON.parse(readFileSync(join(root, "plugin", ".mcp.json.example"), "utf8")) as {
+    mcpServers: { zooza: { url: string } };
+  };
+
+  // Claude's plugin directory wants the version raised with every release.
+  it("carries the build version", () => {
+    expect(manifest.version).toBe(SERVER_VERSION);
+  });
+
+  it("has the listing URLs Claude's plugin directory reads", () => {
+    for (const key of ["documentationUrl", "supportUrl", "privacyPolicyUrl", "termsOfServiceUrl"]) {
+      expect(manifest[key]).toMatch(/^https:\/\//);
+    }
+  });
+
+  // sync-public.yml and plugin-release.yml ship .mcp.json from this example.
+  it("ships the production MCP server", () => {
+    expect(example.mcpServers.zooza.url).toBe("https://mcp.zooza.app/mcp");
+  });
+});
+
 describe("agent skills index (Agent Skills Discovery RFC v0.2.0)", () => {
   const skills = loadPublicSkills();
 

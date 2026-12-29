@@ -1,67 +1,47 @@
-# Zooza Claude plugin
+# Zooza for Claude
 
-Claude Code / Cowork plugin exposing Zooza tools and workflows. Bundles MCP server
-wiring (`.mcp.json`), skills, and slash commands.
+Run your activity brand from Claude. This plugin connects Claude Code and Cowork to
+your Zooza account: dance, language, swim, music and STEAM schools, sports clubs,
+baby activity providers and franchise networks use Zooza for classes, bookings,
+attendance and payments.
 
-The MCP server itself lives in the repo root (`../src`) and is deployed separately
-to Azure (see `../.github/workflows/docker-image-*.yml`). This plugin is just the
-client-side bundle that points at it.
+## What you can do
 
-## Layout
+- See this week's sessions, take attendance and add session notes.
+- Create a class with its full recurring schedule, edit classes and sessions, and roll
+  classes over into a new term.
+- Find bookings and unpaid amounts, capture enquiries as leads, set up instalment plans
+  and issue invoices.
+- Email clients using your templates and read their replies.
+- Pull real numbers for reports: occupancy, attendance, unpaid amounts and revenue.
 
-```
-plugin/
-├── .claude-plugin/plugin.json   # manifest
-├── .mcp.json                    # MCP wiring — currently points at local dev server
-├── .mcp.json.example            # template with test/prod URLs
-├── skills/                      # auto-discovered Cowork skills
-└── commands/                    # auto-discovered slash commands
-```
+Every change is previewed first: nothing is created, edited, sent or cancelled until
+you confirm. Claude only sees what your Zooza user can already access.
 
-## Local testing
+## Included
 
-1. Start the MCP server in another terminal (from repo root):
+- **Skills:** create a new class step by step, set up your business vocabulary, check
+  whether Zooza fits your business, send feedback to the Zooza team.
+- **Command:** `/zooza-setup` teaches Claude what you call programmes, classes and
+  sessions.
+- **Connection** to the Zooza MCP server at `https://mcp.zooza.app/mcp`. On first use
+  Claude asks you to sign in with your Zooza account. The plugin stores no credentials.
 
-   ```bash
-   npm run dev                      # tsx watch
-   # or
-   npm run build && npm start       # node dist/index.js
-   ```
+## Requirements
 
-   Server listens on `http://localhost:3001/mcp` — which is what `.mcp.json`
-   currently points at.
+An active Zooza account. New to Zooza? Create one at https://signup.zooza.online.
 
-2. Load the plugin in Claude Code:
+## Links
 
-   ```bash
-   claude --plugin-dir ./plugin
-   ```
+- Documentation: https://www.zooza.online/mcp/
+- Help: https://help.zooza.online
+- Privacy policy: https://www.zooza.online/privacy-policy/
+- Building your own app on Zooza: https://zooza.dev
 
-3. Or upload to Cowork: **Customize → Browse plugins → upload** the zip produced
-   by the release workflow (see below).
+## For developers
 
-## Distribution
-
-The plugin is packaged by **`.github/workflows/plugin-release.yml`**. Push a tag
-matching `plugin-v*` (e.g. `plugin-v0.1.0`) and the workflow will:
-
-1. Copy `.mcp.json.example` over `.mcp.json` (so the shipped bundle points at the
-   deployed URL, not localhost).
-2. Zip the `plugin/` directory.
-3. Attach the zip to a GitHub Release for that tag.
-
-Users then download the zip and upload it in Cowork, or install it in Claude Code.
-
-### Before tagging a release
-
-- Update `version` in `.claude-plugin/plugin.json`.
-- Confirm `.mcp.json.example` points at the right environment (default: prod).
-- If you want a test build, change the URL in `.mcp.json.example` to the test
-  hostname before tagging, or extend the workflow to publish per-environment
-  artifacts.
-
-## Auth
-
-The MCP server uses per-user OAuth (see repo root `README.md` and `src/auth/`).
-The plugin itself carries no credentials — when a user connects, the server
-challenges them through the normal OAuth flow.
+The plugin is published from the private zooza-mcp repository to
+github.com/zooza-dev/zooza-mcp-server (plugin path `plugin`) after each production
+release. In the private repository `plugin/.mcp.json` points at a local server
+(`http://localhost:3001/mcp`); the published copy points at production. Test locally
+with `claude --plugin-dir ./plugin`.
