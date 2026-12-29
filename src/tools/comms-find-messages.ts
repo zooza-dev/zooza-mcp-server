@@ -39,7 +39,8 @@ export const commsFindMessagesTitle = "Read a client's message history (sent ema
 
 export const commsFindMessagesDescription =
   "A client's communication history, newest first: emails Zooza sent them, their replies, and SMS. Target ONE " +
-  "booking with `registration_id` or a whole client with `user_id` (all their bookings) — resolve via bookings_find. " +
+  "booking with `registration_id` or a whole client with `user_id` (up to 20 of their bookings; the result says " +
+  "when there are more) — resolve via bookings_find. " +
   "Rows: sent emails show subject, template, delivery status and when opened; replies and SMS show their text " +
   "(shortened). To read one sent email's text, call again with `registration_id` + `message_id`; stored email " +
   "text is the template, so *|TAGS|* appear unfilled. Read-only. For unread replies to act on, use comms_find_replies.";

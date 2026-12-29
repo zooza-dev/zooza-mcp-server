@@ -891,8 +891,8 @@ function createMcpServer(
       inputSchema: addSessionSummaryInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
-        destructiveHint: false,
+        openWorldHint: true,
+        destructiveHint: true,
         idempotentHint: true,
       },
     },
