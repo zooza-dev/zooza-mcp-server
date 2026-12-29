@@ -18,6 +18,18 @@ attendance and payments.
 Every change is previewed first: nothing is created, edited, sent or cancelled until
 you confirm. Claude only sees what your Zooza user can already access.
 
+## Children's data
+
+Many activity businesses run classes for children, so their Zooza account holds records
+about the children enrolled: name, class, attendance, booking and payment status, and any
+answers the business collects on its booking form. Through this plugin those records are
+used only to run the business's classes (taking attendance, managing bookings and
+contacting parents), and only the business's own staff can see them, within what their
+Zooza role allows. When a staff member asks Claude something, the records needed for that
+request are sent to Claude to answer it. Dates of birth, addresses and ID numbers are not
+returned. Zooza does not use this data for advertising or profiling, and the plugin is for
+staff: children do not use it. See the privacy policy: https://www.zooza.online/privacy-policy/
+
 ## Included
 
 - **Skills:** create a new class step by step, set up your business vocabulary, check
