@@ -634,7 +634,7 @@ function createMcpServer(
       inputSchema: labelsMarkInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
+        openWorldHint: true,
         destructiveHint: false,
         idempotentHint: true,
       },
@@ -951,7 +951,7 @@ function createMcpServer(
       title: commitClassTitle,
       description: commitClassDescription,
       inputSchema: commitClassInputSchema,
-      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false, idempotentHint: false },
     },
     audit(
       "classes_commit_class",
@@ -977,7 +977,7 @@ function createMcpServer(
       inputSchema: updateCourseSettingsInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
+        openWorldHint: true,
         destructiveHint: false,
         idempotentHint: false,
       },
@@ -1007,8 +1007,8 @@ function createMcpServer(
       inputSchema: classesUpdateInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
-        destructiveHint: false,
+        openWorldHint: true,
+        destructiveHint: true,
         idempotentHint: false,
       },
     },
@@ -1083,7 +1083,7 @@ function createMcpServer(
       annotations: {
         readOnlyHint: false,
         openWorldHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: true,
       },
     },
@@ -1129,7 +1129,7 @@ function createMcpServer(
       title: addCourseTitle,
       description: addCourseDescription,
       inputSchema: addCourseInputSchema,
-      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false, idempotentHint: false },
     },
     audit(
       "classes_add_course",
@@ -1193,7 +1193,7 @@ function createMcpServer(
       title: copyClassTitle,
       description: copyClassDescription,
       inputSchema: copyClassInputSchema,
-      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false, idempotentHint: false },
     },
     audit(
       "classes_copy_class",
@@ -1221,7 +1221,7 @@ function createMcpServer(
       annotations: {
         readOnlyHint: false,
         openWorldHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
       },
     },
@@ -1248,8 +1248,8 @@ function createMcpServer(
       inputSchema: updateCourseTemplatesInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
-        destructiveHint: false,
+        openWorldHint: true,
+        destructiveHint: true,
         idempotentHint: false,
       },
     },
@@ -1272,7 +1272,7 @@ function createMcpServer(
       inputSchema: addPaymentTemplateInputSchema,
       annotations: {
         readOnlyHint: false,
-        openWorldHint: false,
+        openWorldHint: true,
         destructiveHint: false,
         idempotentHint: false,
       },
@@ -1501,7 +1501,7 @@ function createMcpServer(
       title: callToolTitle,
       description: buildCallToolDescription(dispatchOnlyToolNames(listing), toolHandles),
       inputSchema: callToolInputSchema,
-      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
+      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: true },
     },
     audit("call_tool", ctx, async (args, extra) => runCallTool(args, toolHandles, extra)),
   );

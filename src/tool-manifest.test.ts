@@ -44,13 +44,13 @@ describe("tool-manifest", () => {
     expect(CORE_TOOL_NAMES).toContain("get_tool_schema");
   });
 
-  it("every destructive tool is core — call_tool refuses them (src/tools/dispatcher.ts)", () => {
-    // call_tool keeps destructiveHint:false only because it refuses destructive tools,
-    // so the client's approval prompt is keyed on the real tool. A destructive tool
-    // that is dispatch-only would be unreachable: list it in CORE_TOOL_NAMES.
+  it("call_tool is annotated destructive while any tool it can reach is (src/tools/dispatcher.ts)", () => {
+    // A dispatcher that may run a destructive tool must say so: directory reviews
+    // (Claude, OpenAI) check annotation accuracy. Parsed from index.ts like the rest.
     const destructive = destructiveToolNames(indexSrc);
     expect(destructive).toContain("sessions_cancel"); // the parser still finds them
-    for (const name of destructive) expect(CORE_TOOL_NAMES).toContain(name);
+    const dispatchable = destructive.filter((n) => n !== "call_tool");
+    if (dispatchable.length > 0) expect(destructive).toContain("call_tool");
   });
 
   it("TOOL_COUNT equals the list length", () => {

@@ -6,11 +6,12 @@ export const negotiateTerminologyTitle =
 
 export const negotiateTerminologyDescription =
   "Free tool — no Zooza API call, no company_id required. Two modes:\n" +
-  '  "start" → returns the 8-question interview template for Claude to conduct conversationally.\n' +
-  '  "build" → validates answers against the Zooza glossary, returns a TerminologyProfile JSON\n' +
-  '            plus a /remember instruction so Claude saves the profile to memory.\n' +
-  "Run once per user. The saved profile is auto-loaded in every future Zooza session — no\n" +
-  "re-configuration needed. Call get_skill('negotiate-terminology') before starting the interview.";
+  '  "start" → returns the 8-question interview template to conduct conversationally.\n' +
+  '  "build" → validates answers against the Zooza glossary and returns a TerminologyProfile JSON,\n' +
+  "            plus a save instruction for assistants with persistent memory (Claude: /remember).\n" +
+  "Run once per user. Where the assistant keeps memory, the saved profile carries into future Zooza\n" +
+  "sessions; otherwise it applies to the current conversation. Call get_skill('negotiate-terminology')\n" +
+  "before starting the interview.";
 
 // ── Interview template ────────────────────────────────────────────────────────
 

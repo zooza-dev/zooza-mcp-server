@@ -66,16 +66,15 @@ describe("runCallTool", () => {
     expect(textOf(res)).toContain("todos_add");
   });
 
-  it("refuses a destructive tool and points to the direct call, without running it", async () => {
+  it("runs a destructive tool like any other (call_tool itself is annotated destructive)", async () => {
     const { handles } = setup();
-    const cancel = vi.fn<Handler>();
+    const cancel = vi.fn<Handler>(async () => ({ content: [{ type: "text", text: "preview" }] }));
     const tool = fakeTool({ event_ids: z.array(z.number()).describe("e") }, cancel, "Cancel sessions");
     (tool as unknown as { annotations: object }).annotations = { readOnlyHint: false, destructiveHint: true };
     handles.set("sessions_cancel", tool);
     const res = await runCallTool({ name: "sessions_cancel", arguments: { event_ids: [1] } }, handles, undefined);
-    expect(res.isError).toBe(true);
-    expect(textOf(res)).toContain("call sessions_cancel directly");
-    expect(cancel).not.toHaveBeenCalled();
+    expect(res.isError).toBeUndefined();
+    expect(cancel).toHaveBeenCalledWith({ event_ids: [1] }, undefined);
   });
 
   it("refuses to dispatch to itself", async () => {

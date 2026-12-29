@@ -11,13 +11,13 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 // scopeGuard, resolveCompanyId and dual-phase confirmation. The dispatcher adds no
 // authority of its own — it is a different door to the same rooms.
 //
-// One room is locked from this door: a tool annotated destructiveHint:true. Clients
-// gate those behind their own approval prompt, keyed on the tool the model calls —
-// through call_tool that prompt would be keyed on call_tool, whose annotation says
-// non-destructive. So call_tool refuses them, which keeps its own
-// destructiveHint:false accurate (Claude Connectors Directory requires accurate
-// annotations; handoff zooza_platform-to-zooza-mcp-20261223-001). Every destructive
-// tool must therefore be core-listed — tool-manifest.test.ts enforces it.
+// call_tool is annotated destructiveHint:true because it can reach tools that are
+// (sessions_cancel, classes_update, payments_add_plan, …): a dispatcher that MAY run a
+// destructive tool is itself destructive under the MCP annotation rules, and both the
+// Claude Connectors Directory and OpenAI's plugin review require accurate annotations
+// (handoff zooza_platform-to-zooza-mcp-20261223-001). An earlier design refused
+// destructive tools here instead; it broke once dispatch-only tools were annotated
+// destructive, since they had no other door.
 
 type ToolResult = {
   isError?: boolean;
@@ -139,13 +139,6 @@ export async function runCallTool(
   if (!args.success) return text(`Missing "name" — the Zooza tool to run, e.g. "${scope.example ?? "todos_add"}".`, true);
   const found = lookup(args.data.name, handles, scope);
   if ("error" in found) return found.error;
-  if (found.handle.annotations?.destructiveHint === true) {
-    return text(
-      `${args.data.name} is not called through call_tool — it is destructive, so call ${args.data.name} directly ` +
-        "(it is in your tool list) so the user's client can ask for approval.",
-      true,
-    );
-  }
 
   // Validate exactly as the SDK validates a direct call, so the inner handler sees
   // the same parsed (defaulted, coerced) arguments either way.

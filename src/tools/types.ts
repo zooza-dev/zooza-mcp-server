@@ -657,9 +657,9 @@ export interface AttendancePerson {
   phone: string | null;
 }
 
-export interface AttendeeIdentity extends AttendancePerson {
-  date_of_birth: string | null;
-}
+/** The attendee carries no date of birth: attendance never needs it, and the
+ *  attendee is often a child (data minimisation; OpenAI plugin review flagged it). */
+export type AttendeeIdentity = AttendancePerson;
 
 /** One attendee row in sessions_get_attendance output. */
 export interface AttendanceRow {

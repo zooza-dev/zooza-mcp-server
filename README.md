@@ -338,7 +338,7 @@ These five tools carry Zooza-specific knowledge and work without credentials —
 |---|---|
 | `get_skill` | Load a guided playbook for multi-step workflows |
 | `get_tool_schema` | Return the description and input schema of any Zooza tool, including tools not in your client's list |
-| `call_tool` | Run a Zooza tool that isn't in your client's list by name. Write tools still preview first and need confirmation. Destructive tools (`sessions_cancel`) are always called directly, so your client can ask for approval |
+| `call_tool` | Run a Zooza tool that isn't in your client's list by name. Write tools still preview first and need confirmation. Marked destructive, because some of the tools it reaches change or cancel data |
 | `submit_feedback` | Submit a feature request or bug report to the Zooza engineering team |
 
 ---
