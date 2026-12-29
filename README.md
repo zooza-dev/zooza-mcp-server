@@ -200,7 +200,7 @@ You → Claude / ChatGPT → Zooza MCP Server → Zooza API → Your data
 
 The MCP server is **stateless and hosted by Zooza** at `mcp.zooza.app`. You don't run anything locally. Every request is authenticated against your Zooza account — Claude can only see and change what you're already allowed to access in the dashboard.
 
-**Every write operation requires explicit confirmation** before anything is committed — Claude shows you what it's about to create or change, and only proceeds when you confirm.
+**Changes that are hard to undo are previewed first.** Editing, copying or cancelling classes and sessions, emailing clients, payment plans and invoices show you exactly what will change and only proceed when you confirm; a new class shows its schedule before it is created. Everyday records (attendance, session summaries, leads, labels, to-dos, new programmes and billing periods) are saved as soon as you ask, and a public session summary is visible to parents straight away.
 
 **Regions:** EU (SK/CZ/DE/RO/HU/IT/PL), UK, US, and Asia regions are all supported. Your account is automatically routed to the correct regional infrastructure.
 

@@ -15,8 +15,12 @@ attendance and payments.
 - Email clients using your templates and read their replies.
 - Pull real numbers for reports: occupancy, attendance, unpaid amounts and revenue.
 
-Every change is previewed first: nothing is created, edited, sent or cancelled until
-you confirm. Claude only sees what your Zooza user can already access.
+Changes that are hard to undo (editing, copying or cancelling classes and sessions, emailing
+clients, payment plans and invoices) are shown as a preview first and applied only after you
+confirm; a new class shows its schedule as a preview before it is created. Everyday records
+(attendance, session summaries, leads, labels, to-dos, new programmes and billing periods) are
+saved as soon as you ask; a public session summary is visible to parents straight away. Claude
+only sees what your Zooza user can already access.
 
 ## Children's data
 

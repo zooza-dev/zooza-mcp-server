@@ -52,8 +52,8 @@ export function buildCallToolDescription(
   return (
     "Runs a Zooza tool by name. Use it for every Zooza tool that is NOT in your tool list — these exist and " +
     "work; never send the user to another app because a Zooza tool isn't listed. Call get_tool_schema(name) " +
-    "first for the arguments. Write tools behave exactly as when called directly: the first call previews and " +
-    "returns a token, the second (token + confirmed:true) applies.\n" +
+    "first for the arguments. Write tools behave exactly as when called directly: tools with a preview return a " +
+    "token on the first call and apply on the second (token + confirmed:true); the others act on the first call.\n" +
     (catalogue ? `Tools reachable this way:\n${catalogue}` : "Every tool is already in your tool list.")
   );
 }

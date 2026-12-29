@@ -2,7 +2,7 @@
   "$schema": "https://claude.ai/schemas/plugin.json",
   "name": "zooza",
   "displayName": "Zooza",
-  "version": "0.36.5",
+  "version": "0.36.6",
   "description": "Run your activity brand from Claude: classes and schedules, attendance, bookings, payments and client messages in your Zooza account, with guided skills for creating classes and setting up your vocabulary.",
   "author": {
     "name": "Zooza",
