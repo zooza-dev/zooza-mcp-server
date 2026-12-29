@@ -69,6 +69,18 @@ describe("Claude plugin manifest (plugin/.claude-plugin/plugin.json)", () => {
     }
   });
 
+  // Full playbooks, never stubs that fetch instructions with get_skill: Anthropic's
+  // directory refuses a plugin that loads its instructions from a server. Regenerate
+  // with `npx tsx scripts/sync-plugin-skills.ts` after editing skills/<name>.md.
+  it("ships each public skill as the full playbook from skills/", async () => {
+    const { pluginSkillText } = await import("../../scripts/sync-plugin-skills.js");
+    for (const name of PUBLIC_SKILL_NAMES) {
+      const shipped = readFileSync(join(root, "plugin", "skills", name, "SKILL.md"), "utf8");
+      expect(shipped).toBe(pluginSkillText(name));
+      expect(shipped).not.toContain("get_skill");
+    }
+  });
+
   // sync-public.yml and plugin-release.yml ship .mcp.json from this example.
   it("ships the production MCP server", () => {
     expect(example.mcpServers.zooza.url).toBe("https://mcp.zooza.app/mcp");
