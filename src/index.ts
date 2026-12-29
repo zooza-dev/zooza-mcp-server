@@ -711,7 +711,7 @@ function createMcpServer(
       annotations: {
         readOnlyHint: false,
         openWorldHint: true,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
       },
     },
