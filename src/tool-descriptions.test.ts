@@ -151,6 +151,19 @@ function schemaChars(shape: RawShape): number {
   return JSON.stringify(zodToJsonSchema(z.object(shape))).length;
 }
 
+describe("input schemas are self-contained", () => {
+  // A zod schema instance reused across fields serialises as {"$ref": "#/properties/x"}
+  // for every field after the first. Such a field has no `type` of its own, and
+  // Claude's connector directory flags it ("Add a type to these parameters",
+  // sessions_find_events 2026-12-29). Build a fresh schema per field instead.
+  it("no tool input schema uses $ref", () => {
+    const withRef = Object.entries(SCHEMAS)
+      .filter(([, shape]) => JSON.stringify(zodToJsonSchema(z.object(shape))).includes('"$ref"'))
+      .map(([key]) => key);
+    expect(withRef).toEqual([]);
+  });
+});
+
 /** Ceiling for a tool that has no entry in OVER_BUDGET. */
 const PER_TOOL_SCHEMA_MAX = 4_500;
 
@@ -209,7 +222,10 @@ const PER_TOOL_SCHEMA_MAX = 4_500;
 // per-class `classes[]` object is 1 675 (twelve overrides, each the spec's one-line
 // meaning) and holiday_decisions 771. registration_fee and exclude_registration_ids were
 // already left out of v1 to stay in budget. Measured 97 039.
-const TOTAL_SCHEMA_MAX = 97_100;
+// Raised 97 100 → 97 500 on 2026-12-29: sessions_find_events' four id filters now carry
+// their own union type instead of a `$ref` to course_id (Claude's connector directory
+// flags `$ref` fields as untyped). Same accepted input, +367 chars. Measured 97 479.
+const TOTAL_SCHEMA_MAX = 97_500;
 
 /** Ceiling for the tools LISTED by default (CORE_TOOL_NAMES) — the input schemas every
  *  client loads each conversation. Set 2026-10-09 at 41 295 measured (17 core tools
@@ -217,7 +233,9 @@ const TOTAL_SCHEMA_MAX = 97_100;
  *  a tool into core must fit here — demote or trim something first. */
 // Raised 41 500 → 41 800 on 2026-11-21: bookings_copy_booking is core, so its `blocks`
 // input (+241, see TOTAL_SCHEMA_MAX above) lands here too. Measured 41 636.
-const CORE_SCHEMA_MAX = 41_800;
+// Raised 41 800 → 42 200 on 2026-12-29: the same +367 (sessions_find_events is core).
+// Measured 42 167.
+const CORE_SCHEMA_MAX = 42_200;
 
 /**
  * Tools already over PER_TOOL_SCHEMA_MAX when the budget landed. Each is held

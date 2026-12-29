@@ -43,10 +43,10 @@ const MAX_PAGE_SIZE = 200;
 const DEFAULT_PAGE_SIZE = 50;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const numberOrNumberArray = z.union([
-  z.number().int().positive(),
-  z.array(z.number().int().positive()).min(1),
-]);
+/** A fresh schema per field: one shared instance serialises as `$ref` for every field
+ *  after the first, which leaves those fields without a `type` (tool-descriptions.test.ts). */
+const numberOrNumberArray = () =>
+  z.union([z.number().int().positive(), z.array(z.number().int().positive()).min(1)]);
 
 export const findEventsTitle = "Find events (scheduled sessions)";
 
@@ -88,20 +88,20 @@ export const findEventsInputSchema = {
     .positive()
     .optional()
     .describe("Restrict to sessions belonging to one class. Resolve with classes_find_classes."),
-  course_id: numberOrNumberArray
+  course_id: numberOrNumberArray()
     .optional()
     .describe(
       "Restrict to sessions of one or more programmes (courses). Resolve with classes_find_courses.",
     ),
-  trainer_id: numberOrNumberArray
+  trainer_id: numberOrNumberArray()
     .optional()
     .describe(
       "Restrict to sessions an instructor is connected to (one or more). Resolve: classes_find_resource kind:trainer. See the trainer filter note above — this matches across five trainer relationships.",
     ),
-  place_id: numberOrNumberArray
+  place_id: numberOrNumberArray()
     .optional()
     .describe("Restrict to sessions at one or more venues (places). Resolve: classes_find_resource kind:place."),
-  room_id: numberOrNumberArray
+  room_id: numberOrNumberArray()
     .optional()
     .describe("Restrict to sessions held in one or more specific rooms within a venue."),
   segment_id: z
@@ -111,7 +111,7 @@ export const findEventsInputSchema = {
     .describe(
       "Schedule-segment id(s). Pass [0] to match events with NO segment assignment (sentinel).",
     ),
-  billing_period_id: numberOrNumberArray
+  billing_period_id: numberOrNumberArray()
     .optional()
     .describe(
       "Restrict to sessions in one or more billing periods (a.k.a. terms). Resolve: classes_find_resource kind:billing_period.",

@@ -91,11 +91,22 @@ export function captureToolHandles(server: McpServer): Map<string, RegisteredToo
   (server as unknown as { registerTool: (...a: unknown[]) => RegisteredTool }).registerTool = (
     ...args: unknown[]
   ) => {
-    const handle = original(...args);
+    const handle = original(...withAnnotationTitle(args));
     handles.set(args[0] as string, handle);
     return handle;
   };
   return handles;
+}
+
+/** Copies a tool's `title` into `annotations.title` when that is unset. MCP has both
+ *  fields; Claude's connector directory reads the annotation one for its listing and
+ *  flags every tool without it ("Missing title annotation", 2026-12-29). One place, so
+ *  no tool can be registered without it. */
+function withAnnotationTitle(args: unknown[]): unknown[] {
+  const config = args[1] as { title?: string; annotations?: Record<string, unknown> } | undefined;
+  if (!config?.title || config.annotations?.title) return args;
+  const next = { ...config, annotations: { ...(config.annotations ?? {}), title: config.title } };
+  return [args[0], next, ...args.slice(2)];
 }
 
 /** Hides (SDK disable()) every registered tool this listing does not show. Only
